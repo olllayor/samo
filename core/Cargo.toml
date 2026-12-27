@@ -1,0 +1,16 @@
+[package]
+name = "samo-core"
+description = "Recording to clean text, on the device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+tinyasr = { path = "../vendor/tinyasr" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+flate2 = "1"

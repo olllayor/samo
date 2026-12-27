@@ -1,0 +1,135 @@
+//! C API for the Mac app. Documented in `mac/Sources/CSamo/include/samo.h`.
+
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::path::Path;
+
+use crate::{Config, Engine, catalog};
+
+type Callback = extern "C" fn(ctx: *mut c_void, json: *const c_char);
+
+struct Host(Callback, *mut c_void);
+// SAFETY: the header requires a callback and context that may be used from the engine's thread.
+unsafe impl Send for Host {}
+
+impl Host {
+    fn call(&self, json: String) {
+        if let Ok(s) = CString::new(json) {
+            (self.0)(self.1, s.as_ptr());
+        }
+    }
+}
+
+/// # Safety
+/// `p` is NULL or a NUL-terminated string.
+unsafe fn string(p: *const c_char) -> Option<String> {
+    if p.is_null() { None } else { unsafe { CStr::from_ptr(p) }.to_str().ok().map(str::to_string) }
+}
+
+fn give(s: String) -> *mut c_char {
+    CString::new(s).map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn samo_engine_new(callback: Callback, ctx: *mut c_void) -> *mut Engine {
+    let host = Host(callback, ctx);
+    Box::into_raw(Box::new(Engine::new(move |e| {
+        if let Ok(json) = serde_json::to_string(&e) {
+            host.call(json);
+        }
+    })))
+}
+
+/// # Safety
+/// `e` comes from `samo_engine_new` and is not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_free(e: *mut Engine) {
+    if !e.is_null() {
+        drop(unsafe { Box::from_raw(e) });
+    }
+}
+
+/// # Safety
+/// `e` is a live engine and `json` a NUL-terminated string. Returns NULL or an error to free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_configure(e: *const Engine, json: *const c_char) -> *mut c_char {
+    let (Some(e), Some(json)) = (unsafe { e.as_ref() }, unsafe { string(json) }) else {
+        return give("invalid argument".into());
+    };
+    match serde_json::from_str::<Config>(&json) {
+        Ok(c) => {
+            e.configure(c);
+            std::ptr::null_mut()
+        }
+        Err(err) => give(err.to_string()),
+    }
+}
+
+/// # Safety
+/// `e` is NULL or a live engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_start(e: *const Engine, id: u64) {
+    if let Some(e) = unsafe { e.as_ref() } {
+        e.start(id);
+    }
+}
+
+/// # Safety
+/// `e` is NULL or a live engine; `pcm` points to `n` floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_push(e: *const Engine, pcm: *const f32, n: usize) {
+    if let Some(e) = unsafe { e.as_ref() }
+        && !pcm.is_null()
+        && n > 0
+    {
+        e.push(unsafe { std::slice::from_raw_parts(pcm, n) });
+    }
+}
+
+/// # Safety
+/// `e` is NULL or a live engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_finish(e: *const Engine) {
+    if let Some(e) = unsafe { e.as_ref() } {
+        e.finish();
+    }
+}
+
+/// # Safety
+/// `e` is NULL or a live engine.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_cancel(e: *const Engine) {
+    if let Some(e) = unsafe { e.as_ref() } {
+        e.cancel();
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn samo_catalog() -> *mut c_char {
+    give(catalog::json())
+}
+
+/// # Safety
+/// The arguments are NUL-terminated strings. Returns NULL or an error to free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_install_pack(
+    download: *const c_char,
+    pack: *const c_char,
+    models_dir: *const c_char,
+) -> *mut c_char {
+    let args = unsafe { (string(download), string(pack), string(models_dir)) };
+    let (Some(download), Some(pack), Some(dir)) = args else { return give("invalid argument".into()) };
+    let Some(pack) = catalog::pack(&pack) else { return give(format!("unknown model {pack}")) };
+    match catalog::install(Path::new(&download), pack, Path::new(&dir)) {
+        Ok(()) => std::ptr::null_mut(),
+        Err(e) => give(e),
+    }
+}
+
+/// # Safety
+/// `s` is NULL or a string returned by this API, not used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_string_free(s: *mut c_char) {
+    if !s.is_null() {
+        drop(unsafe { CString::from_raw(s) });
+    }
+}

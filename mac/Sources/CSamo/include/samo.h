@@ -1,0 +1,41 @@
+/* samo's speech core. Implemented in Rust: core/src/ffi.rs.
+ *
+ * Strings are UTF-8. A returned char* belongs to the caller: free it with samo_string_free. */
+#ifndef SAMO_H
+#define SAMO_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct samo_engine samo_engine;
+
+/* Called on the engine's own thread with one event as JSON, valid during the call:
+ *   {"type":"ready","languages":["en"]}
+ *   {"type":"missing","packs":["vad","en-ru-uk"]}      install these, then configure again
+ *   {"type":"partial","id":1,"text":"..."}             the whole preview, replaces the previous one
+ *   {"type":"final","id":1,"text":"...","language":"en","audio_seconds":4.2,"wait_ms":80}
+ *   {"type":"error","id":1,"message":"..."}            id 0: not about a dictation */
+typedef void (*samo_callback)(void *ctx, const char *json);
+
+samo_engine *samo_engine_new(samo_callback callback, void *ctx);
+/* Waits for the worker to end; no callback comes after it returns. Don't call it from the callback. */
+void samo_engine_free(samo_engine *e);
+
+/* Loads the models for a configuration (fields of Config in core/src/engine.rs). NULL, or why the JSON is invalid.
+ * The outcome comes as an event. */
+char *samo_engine_configure(const samo_engine *e, const char *json);
+
+/* These return at once. pcm: mono, 16 kHz, [-1, 1]. id comes back in the events. */
+void samo_engine_start(const samo_engine *e, uint64_t id);
+void samo_engine_push(const samo_engine *e, const float *pcm, size_t n);
+void samo_engine_finish(const samo_engine *e);
+void samo_engine_cancel(const samo_engine *e);
+
+/* Every model file with its download address, as JSON. */
+char *samo_catalog(void);
+/* Checks a downloaded file and unpacks it into models_dir. NULL, or what went wrong. */
+char *samo_install_pack(const char *download, const char *pack_id, const char *models_dir);
+
+void samo_string_free(char *s);
+
+#endif

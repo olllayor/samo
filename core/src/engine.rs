@@ -1,0 +1,436 @@
+//! The dictation engine: one worker thread that owns the models and runs one dictation at a time.
+//!
+//! The host sends commands from any thread and never waits; answers come back as [`Event`]s on the worker thread.
+//!
+//! Two recognizers hear the same audio. The live one feeds the preview. The other decodes each finished sentence with
+//! full context while the user is still talking, and its text is what gets typed. So when the key is released only the
+//! last sentence is left to decode, and the wait does not grow with the length of the dictation.
+
+use std::collections::{HashMap, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+use tinyasr::{Models, Session, Transcription, Word};
+
+use crate::catalog;
+use crate::text::{self, Replacement, Rules};
+
+const RATE: usize = tinyasr::SAMPLE_RATE as usize;
+/// Speech to hear before choosing among several languages.
+const DETECT_AFTER: usize = RATE * 5 / 2;
+/// New audio between two attempts to choose the language.
+const DETECT_EVERY: usize = RATE / 2;
+/// Under this probability the detected language is a guess, and the last one used is the better guess.
+const SURE: f32 = 0.6;
+/// When this much audio is waiting, the preview is dropped so that the final text is not late.
+const MAX_BACKLOG: usize = RATE * 2;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub models_dir: PathBuf,
+    /// Codes from the catalog. With several, each dictation is in the one that is heard.
+    pub languages: Vec<String>,
+    /// Show text while the user speaks.
+    pub preview: bool,
+    /// Names and terms to listen for.
+    pub vocabulary: Vec<String>,
+    pub replacements: Vec<Replacement>,
+    pub remove_fillers: bool,
+    pub spoken_line_breaks: bool,
+    pub threads: usize,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            models_dir: PathBuf::new(),
+            languages: vec!["en".into()],
+            preview: true,
+            vocabulary: vec![],
+            replacements: vec![],
+            remove_fillers: true,
+            spoken_line_breaks: true,
+            threads: 4,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    /// The configuration is loaded and dictation can start.
+    Ready { languages: Vec<String> },
+    /// Model files that have to be installed first (catalog ids).
+    Missing { packs: Vec<String> },
+    /// The whole preview so far; replaces the previous one.
+    Partial { id: u64, text: String },
+    /// The finished text. Empty when no speech was heard.
+    Final { id: u64, text: String, language: String, audio_seconds: f32, wait_ms: u64 },
+    /// `id` is 0 when it is not about a dictation.
+    Error { id: u64, message: String },
+}
+
+enum Command {
+    Configure(Box<Config>),
+    Start(u64),
+    Audio(Vec<f32>),
+    Finish,
+    Cancel,
+}
+
+pub struct Engine {
+    tx: Option<Sender<Command>>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Engine {
+    pub fn new(on_event: impl Fn(Event) + Send + 'static) -> Engine {
+        let (tx, rx) = channel();
+        let worker = std::thread::Builder::new().name("samo-engine".into()).spawn(move || run(rx, on_event));
+        Engine { tx: Some(tx), worker: worker.ok() }
+    }
+
+    fn send(&self, c: Command) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(c);
+        }
+    }
+
+    /// Loads what `config` needs; answers with `Ready`, `Missing` or `Error`. During a dictation it waits for the end.
+    pub fn configure(&self, config: Config) {
+        self.send(Command::Configure(Box::new(config)));
+    }
+
+    /// Starts a dictation. `id` comes back in its events. A dictation still running is dropped.
+    pub fn start(&self, id: u64) {
+        self.send(Command::Start(id));
+    }
+
+    /// Mono 16 kHz audio in [-1, 1], any length.
+    pub fn push(&self, pcm: &[f32]) {
+        self.send(Command::Audio(pcm.to_vec()));
+    }
+
+    /// Ends the dictation; `Final` or `Error` follows.
+    pub fn finish(&self) {
+        self.send(Command::Finish);
+    }
+
+    /// Ends the dictation without a result.
+    pub fn cancel(&self) {
+        self.send(Command::Cancel);
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.tx = None; // the worker's receive fails, which ends it
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+struct Loaded {
+    config: Config,
+    rules: Rules,
+    models: Vec<Models>,
+    /// Which of `models` has a language.
+    model_of: HashMap<String, usize>,
+    /// Only with several languages to choose from.
+    lid: Option<tinyasr::lid::Model>,
+}
+
+fn run(rx: Receiver<Command>, emit: impl Fn(Event)) {
+    let mut loaded: Option<Loaded> = None;
+    let mut last_language: Option<String> = None;
+    let mut next: VecDeque<Command> = VecDeque::new();
+    loop {
+        let command = match next.pop_front() {
+            Some(c) => c,
+            None => match rx.recv() {
+                Ok(c) => c,
+                Err(_) => return,
+            },
+        };
+        match command {
+            Command::Configure(config) => match load(*config) {
+                Ok(l) => {
+                    emit(Event::Ready { languages: l.config.languages.clone() });
+                    loaded = Some(l);
+                }
+                Err(e) => {
+                    loaded = None;
+                    emit(e);
+                }
+            },
+            Command::Start(id) => {
+                let Some(l) = &loaded else {
+                    emit(Event::Error { id, message: "No speech model is loaded yet.".into() });
+                    continue;
+                };
+                let done = catch_unwind(AssertUnwindSafe(|| dictate(l, id, &rx, &emit, &mut last_language)));
+                match done {
+                    Ok(commands) => next.extend(commands),
+                    Err(_) => emit(Event::Error { id, message: "Speech recognition failed on this recording.".into() }),
+                }
+            }
+            // left over from a dictation that ended early
+            Command::Audio(_) | Command::Finish | Command::Cancel => {}
+        }
+    }
+}
+
+fn load(config: Config) -> Result<Loaded, Event> {
+    let error = |message: String| Event::Error { id: 0, message };
+    if config.languages.is_empty() {
+        return Err(error("Choose at least one language.".into()));
+    }
+    let packs = catalog::packs_for(&config.languages).map_err(error)?;
+    let dir = &config.models_dir;
+    let missing: Vec<String> =
+        catalog::SHARED.iter().chain(packs.iter().copied()).filter(|p| !p.installed(dir)).map(|p| p.id.into()).collect();
+    if !missing.is_empty() {
+        return Err(Event::Missing { packs: missing });
+    }
+    let file = |id: &str| catalog::pack(id).map(|p| p.path(dir)).unwrap_or_default();
+    let (mut models, mut model_of) = (Vec::new(), HashMap::new());
+    for p in packs {
+        let mut m = Models::load_file(p.path(dir), file("vad")).map_err(|e| error(format!("{}: {e}", p.file)))?;
+        m.set_threads(config.threads);
+        m.set_para_file(Some(&file("paragraphs"))).map_err(|e| error(e.into()))?;
+        for l in config.languages.iter().filter(|l| p.has(l)) {
+            model_of.entry(l.clone()).or_insert(models.len());
+        }
+        models.push(m);
+    }
+    let lid = if config.languages.len() > 1 {
+        let mut lid = tinyasr::lid::Model::from_file(file("language-id")).map_err(|e| error(e.into()))?;
+        let vad = std::fs::read(file("vad")).map_err(|e| error(e.to_string()))?;
+        lid.set_vad(&vad).map_err(|e| error(e.into()))?;
+        lid.set_threads(config.threads);
+        Some(lid)
+    } else {
+        None
+    };
+    let rules = Rules {
+        remove_fillers: config.remove_fillers,
+        spoken_line_breaks: config.spoken_line_breaks,
+        replacements: config.replacements.clone(),
+    };
+    Ok(Loaded { config, rules, models, model_of, lid })
+}
+
+/// The recognizers of one dictation, once its language is known.
+struct Recognizers<'m> {
+    language: String,
+    full: Transcription<'m>,
+    words: Vec<Word>,
+    live: Option<Live<'m>>,
+}
+
+struct Live<'m> {
+    session: Session<'m>,
+    fixed: Vec<Word>,
+    open: Vec<Word>,
+    shown: String,
+}
+
+impl<'m> Recognizers<'m> {
+    fn new(l: &'m Loaded, language: &str) -> Result<Recognizers<'m>, String> {
+        let model = l.model_of.get(language).and_then(|&i| l.models.get(i)).ok_or("this language is not loaded")?;
+        let vocabulary: Vec<&str> = l.config.vocabulary.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let mut full = Transcription::new(model, language, tinyasr::DEFAULT_BEAM)?;
+        full.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
+        let live = if l.config.preview {
+            let clock = Instant::now();
+            let options =
+                tinyasr::Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), ..Default::default() };
+            let mut session = Session::new(model, language, options)?;
+            session.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
+            Some(Live { session, fixed: vec![], open: vec![], shown: String::new() })
+        } else {
+            None
+        };
+        Ok(Recognizers { language: language.to_string(), full, words: vec![], live })
+    }
+
+    fn push(&mut self, pcm: &[f32]) {
+        self.full.push(pcm);
+        self.drain();
+    }
+
+    fn drain(&mut self) {
+        for piece in self.full.by_ref() {
+            self.words.extend(piece);
+        }
+    }
+
+    /// The new preview, if it changed.
+    fn preview(&mut self, pcm: &[f32]) -> Option<String> {
+        let live = self.live.as_mut()?;
+        for e in live.session.push(pcm) {
+            match e {
+                tinyasr::Event::Commit(w) => {
+                    live.fixed.extend(w);
+                    live.open.clear();
+                }
+                tinyasr::Event::Replace(w) => live.fixed = w,
+                tinyasr::Event::Partial { open, tail } => live.open = open.into_iter().chain(tail).collect(),
+                tinyasr::Event::Eou { .. } => {}
+            }
+        }
+        let mut words = live.fixed.clone();
+        words.extend(live.open.iter().cloned());
+        let text = text::join(&words);
+        (text != live.shown).then(|| {
+            live.shown = text.clone();
+            text
+        })
+    }
+
+    fn finish(&mut self) -> String {
+        self.full.finish();
+        self.drain();
+        text::join(&self.words)
+    }
+}
+
+/// Chooses the language from the audio so far. None: not enough speech yet (never when `last_chance`, unless there is
+/// no speech at all).
+fn choose(l: &Loaded, audio: &[f32], last_chance: bool, last: Option<&str>) -> Option<String> {
+    let languages = &l.config.languages;
+    let Some(lid) = &l.lid else { return languages.first().cloned() };
+    let speech = lid.speech(audio)?;
+    if speech.is_empty() || (speech.len() < DETECT_AFTER && !last_chance) {
+        return None;
+    }
+    let codes: Vec<&str> = languages.iter().map(String::as_str).collect();
+    let (heard, p) = lid.detect(audio, &codes)?;
+    let fallback = last.filter(|last| languages.iter().any(|l| l == last));
+    Some(match fallback {
+        Some(last) if p < SURE => last.to_string(),
+        _ => heard,
+    })
+}
+
+/// Runs one dictation to its end. Returns the commands that arrived meanwhile and belong to what comes next.
+fn dictate(
+    l: &Loaded,
+    id: u64,
+    rx: &Receiver<Command>,
+    emit: &impl Fn(Event),
+    last_language: &mut Option<String>,
+) -> Vec<Command> {
+    let mut waiting: Vec<f32> = Vec::new(); // audio no recognizer has heard, while the language is open
+    let mut tried = 0;
+    let mut total = 0;
+    let mut recognizers: Option<Recognizers> = None;
+    let mut later: Vec<Command> = Vec::new();
+    let mut held: Option<Command> = None;
+    let fail = |message: String| emit(Event::Error { id, message });
+
+    if l.lid.is_none() {
+        match Recognizers::new(l, &l.config.languages[0]) {
+            Ok(r) => recognizers = Some(r),
+            Err(e) => {
+                fail(e);
+                return later;
+            }
+        }
+    }
+    loop {
+        let command = match held.take() {
+            Some(c) => c,
+            None => match rx.recv() {
+                Ok(c) => c,
+                Err(_) => return later,
+            },
+        };
+        match command {
+            Command::Audio(mut pcm) => {
+                // everything already queued, in one go
+                while let Ok(c) = rx.try_recv() {
+                    if let Command::Audio(more) = c {
+                        pcm.extend(more);
+                    } else {
+                        held = Some(c);
+                        break;
+                    }
+                }
+                total += pcm.len();
+                if recognizers.is_none() {
+                    waiting.extend(&pcm);
+                    if waiting.len() - tried < DETECT_EVERY {
+                        continue;
+                    }
+                    tried = waiting.len();
+                    let Some(language) = choose(l, &waiting, false, last_language.as_deref()) else { continue };
+                    match Recognizers::new(l, &language) {
+                        Ok(r) => recognizers = Some(r),
+                        Err(e) => {
+                            fail(e);
+                            return later;
+                        }
+                    }
+                    pcm = std::mem::take(&mut waiting);
+                } else if pcm.len() > MAX_BACKLOG
+                    && let Some(r) = &mut recognizers
+                {
+                    r.live = None;
+                }
+                let Some(r) = &mut recognizers else { continue };
+                r.push(&pcm);
+                // once the key is up only the final text matters
+                if !matches!(held, Some(Command::Finish | Command::Cancel))
+                    && let Some(text) = r.preview(&pcm)
+                {
+                    emit(Event::Partial { id, text });
+                }
+            }
+            Command::Finish => {
+                let released = Instant::now();
+                if recognizers.is_none()
+                    && let Some(language) = choose(l, &waiting, true, last_language.as_deref())
+                {
+                    match Recognizers::new(l, &language) {
+                        Ok(mut r) => {
+                            r.push(&waiting);
+                            recognizers = Some(r);
+                        }
+                        Err(e) => {
+                            fail(e);
+                            return later;
+                        }
+                    }
+                }
+                let (text, language) = match &mut recognizers {
+                    Some(r) => {
+                        *last_language = Some(r.language.clone());
+                        (text::clean(&r.finish(), &r.language, &l.rules), r.language.clone())
+                    }
+                    None => (String::new(), String::new()), // no speech
+                };
+                emit(Event::Final {
+                    id,
+                    text,
+                    language,
+                    audio_seconds: total as f32 / RATE as f32,
+                    wait_ms: released.elapsed().as_millis() as u64,
+                });
+                return later;
+            }
+            Command::Cancel => return later,
+            Command::Configure(_) => later.push(command),
+            Command::Start(_) => {
+                later.push(command);
+                return later;
+            }
+        }
+    }
+}

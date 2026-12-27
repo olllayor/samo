@@ -1,0 +1,13 @@
+[package]
+name = "samo-cli"
+description = "Transcribe a WAV file with samo's speech core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "samo"
+path = "src/main.rs"
+
+[dependencies]
+samo-core = { path = "../core" }
