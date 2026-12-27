@@ -84,10 +84,10 @@ fn remove_fillers(text: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-/// Words that are only ever doubled by accident. "That that" and "had had" can be right, so they are not here.
+/// Words that are only ever doubled by accident. Others can be right, so they are not here: "had had", "I told you you
+/// could", "what it is is", "when I saw it it was gone".
 const STUTTERS: &[&str] = &[
-    "i", "the", "a", "an", "to", "and", "of", "in", "it", "we", "you", "he", "she", "they", "my", "is", "but", "for", "with",
-    "i'm", "it's", "we're", "this",
+    "i", "the", "a", "an", "to", "and", "of", "we", "he", "she", "they", "my", "but", "for", "with", "i'm", "it's", "we're",
 ];
 
 /// "I I think the the plan" is "I think the plan".
@@ -328,8 +328,9 @@ mod tests {
 
     #[test]
     fn drops_words_said_twice() {
-        assert_eq!(all("I I think the, the plan is is fine."), "I think the plan is fine.");
+        assert_eq!(all("I I think the, the plan is fine."), "I think the plan is fine.");
         assert_eq!(all("He had had enough, and that that was it."), "He had had enough, and that that was it.");
+        assert_eq!(all("I told you you could. What it is is unclear."), "I told you you could. What it is is unclear.");
         assert_eq!(all("Give it to me. Me too."), "Give it to me. Me too.");
         assert_eq!(all("What is it? It is late."), "What is it? It is late.");
     }

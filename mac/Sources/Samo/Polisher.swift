@@ -33,6 +33,8 @@ enum Polisher {
     /// `text` with grammar and false starts repaired, or `text` itself when the model can't, takes too long or strays from
     /// what was said.
     static func polish(_ text: String) async -> String {
+        // Not worth the wait for a few words. This also leaves out languages without spaces: `samo_is_faithful` compares
+        // words, so there it could not tell a repaired sentence from an answer to it.
         guard text.split(separator: " ").count > 3 else { return text }
         guard let better = await ask(polishing, "<dictation>\n\(text)\n</dictation>", limit: 4) else { return text }
         return samo_is_faithful(text, better) ? better : text

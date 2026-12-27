@@ -241,7 +241,7 @@ struct Live<'m> {
     fixed: Vec<Word>,
     open: Vec<Word>,
     tail: Vec<Word>,
-    shown: String,
+    shown: (String, usize),
 }
 
 impl<'m> Recognizers<'m> {
@@ -256,7 +256,7 @@ impl<'m> Recognizers<'m> {
                 tinyasr::Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), ..Default::default() };
             let mut session = Session::new(model, language, options)?;
             session.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
-            Some(Live { session, fixed: vec![], open: vec![], tail: vec![], shown: String::new() })
+            Some(Live { session, fixed: vec![], open: vec![], tail: vec![], shown: Default::default() })
         } else {
             None
         };
@@ -294,10 +294,11 @@ impl<'m> Recognizers<'m> {
         let sure = text::join(&words).chars().count();
         words.extend(live.tail.iter().cloned());
         let text = text::join(&words);
-        (text != live.shown).then(|| {
-            live.shown = text.clone();
-            let unsure = text.chars().count().saturating_sub(sure);
-            (text, unsure)
+        let unsure = text.chars().count().saturating_sub(sure);
+        let new = (text, unsure); // the text can stay the same while more of it becomes certain
+        (new != live.shown).then(|| {
+            live.shown = new.clone();
+            new
         })
     }
 

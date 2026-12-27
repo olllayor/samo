@@ -98,6 +98,7 @@ final class Recorder {
             // a new engine each time, so that it uses the devices there are now
             let engine = AVAudioEngine()
             let input = engine.inputNode
+            // when this fails, the default microphone records, as it does when the chosen one is not plugged in
             if var device = AudioInput.device(for: microphone), let unit = input.audioUnit {
                 AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                      &device, UInt32(MemoryLayout<AudioDeviceID>.size))

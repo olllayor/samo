@@ -34,6 +34,7 @@ struct Settings: Codable, Equatable {
     /// A setting that is missing or unreadable gets its default, so an update never loses the others.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: OldKeys.self)
         let d = Settings()
         func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
             (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
@@ -47,12 +48,19 @@ struct Settings: Codable, Equatable {
         sounds = read(.sounds, d.sounds)
         place = read(.place, d.place)
         removeFillers = read(.removeFillers, d.removeFillers)
-        spokenCommands = read(.spokenCommands, d.spokenCommands)
+        spokenCommands = read(.spokenCommands, (try? old.decode(Bool.self, forKey: .spokenLineBreaks)) ?? d.spokenCommands)
         polish = read(.polish, d.polish)
-        vocabulary = read(.vocabulary, d.vocabulary)
+        vocabulary = read(.vocabulary, Self.words(in: (try? old.decode(String.self, forKey: .vocabulary)) ?? ""))
         replacements = read(.replacements, d.replacements)
         historyDays = read(.historyDays, d.historyDays)
         setupDone = read(.setupDone, d.setupDone)
+    }
+
+    /// As version 0.1.0 of 27 December 2026 first saved them: `vocabulary` was one text with commas or line breaks.
+    private enum OldKeys: String, CodingKey { case spokenLineBreaks, vocabulary }
+
+    private static func words(in text: String) -> [String] {
+        text.split { $0 == "," || $0.isNewline }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }
 
