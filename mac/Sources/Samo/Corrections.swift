@@ -100,13 +100,23 @@ enum Spelling {
         return onlyCapitals && !always ? nil : always
     }
 
-    /// In small letters, because names are in the dictionaries too, with their capital.
+    /// In small letters, because names are in the dictionaries too, with their capital. Only dictionaries in the script of
+    /// the words count: the English one takes anything in Cyrillic for correct.
     private static func isEveryday(_ words: String, _ languages: [String]) -> Bool {
-        languages.compactMap(dictionary).contains { dictionary in
+        let latin = isLatin(words)
+        return languages.filter { hasLatinScript($0) == latin }.compactMap(dictionary).contains { dictionary in
             NSSpellChecker.shared.checkSpelling(
                 of: words.lowercased(), startingAt: 0, language: dictionary, wrap: false, inSpellDocumentWithTag: 0,
                 wordCount: nil).location == NSNotFound
         }
+    }
+
+    private static func isLatin(_ words: String) -> Bool {
+        !words.unicodeScalars.contains { $0.properties.isAlphabetic && $0.value >= 0x250 }
+    }
+
+    private static func hasLatinScript(_ language: String) -> Bool {
+        Locale.Language(identifier: language).maximalIdentifier.contains("Latn")
     }
 
     private static func dictionary(_ language: String) -> String? {

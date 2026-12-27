@@ -85,6 +85,9 @@ final class EngineEventTests: XCTestCase {
         XCTAssertEqual(judge("deal knows", "Dilnoza"), false)
         XCTAssertNil(judge("there", "their", name: false))
         XCTAssertNil(judge("will", "Will"))
+        XCTAssertEqual(judge("Нилуфер", "Нилуфар", "ru"), true)
+        XCTAssertNil(judge("дом", "том", "ru"))
+        XCTAssertEqual(judge("Nilufer", "Nilufar", "ru"), true)
         // no dictionary for the language: a capital has to tell
         XCTAssertEqual(judge("Nilufer", "Nilufar", "uz-Latn"), false)
         XCTAssertNil(judge("kitoblor", "kitoblar", name: false, "uz-Latn"))

@@ -72,7 +72,7 @@ struct Settings: Codable, Equatable {
         vocabulary.removeAll { same($0, from) || same($0, to) }
         vocabulary.insert(to, at: 0)
         for i in replacements.indices where same(replacements[i].to, from) { replacements[i].to = to }
-        replacements.removeAll { same($0.from, from) || (same($0.from, to) && !same($0.to, to)) }
+        replacements.removeAll { same($0.from, from) || $0.from == to || (same($0.from, to) && !same($0.to, to)) }
         if always { replacements.append(Replacement(from: from, to: to)) }
     }
 
