@@ -21,6 +21,21 @@ This needs macOS 14 or later, Rust 1.88 or later (`rustup`) and Xcode's Swift to
 | Select text, hold Shift and the key, say how to change it | Edit by voice (needs Apple Intelligence) |
 | Say "new line", "new paragraph", "scratch that" | Break the line, take back the last sentence (English) |
 
+## Make an installer
+
+```bash
+scripts/make-dmg.sh
+```
+
+This writes `dist/samo-<version>.dmg` for Apple silicon Macs. Without a certificate it is only for your own Mac: macOS blocks it when somebody downloads it, until they allow it in System Settings, Privacy & Security. For an installer that opens everywhere, you need the Apple Developer Program, a "Developer ID Application" certificate and a stored login for Apple's notary service:
+
+```bash
+xcrun notarytool store-credentials samo     # once
+SAMO_SIGN_IDENTITY="Developer ID Application: ..." SAMO_NOTARY_PROFILE=samo scripts/make-dmg.sh
+```
+
+The icon is drawn by `mac/icon/draw.mjs`. After changing it, run `node mac/icon/render.cjs`.
+
 ## How it fits together
 
 ```

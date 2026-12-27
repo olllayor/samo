@@ -92,10 +92,16 @@ struct SetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Set up samo").font(.largeTitle.bold())
-                    Text("Everything runs on this Mac. There is no account, and your voice is never saved or sent.")
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Set up samo").font(.largeTitle.bold())
+                        Text("Everything runs on this Mac. There is no account, and your voice is never saved or sent.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 VStack(spacing: 0) {
                     step("Microphone", "To hear you while you hold the key", done: controller.microphoneAllowed) {
