@@ -2,29 +2,52 @@ import AVFoundation
 import AppKit
 import Combine
 
-/// Ties the parts together: key, microphone, speech engine, on-screen panel, typing. Runs on the main thread.
+/// Ties the parts together: key, microphone, speech engine, panel, pasting. Runs on the main thread.
 final class DictationController: ObservableObject {
     enum Phase { case idle, recording, finishing }
 
-    /// Words are often still being spoken when the key comes up.
-    private static let tail: TimeInterval = 0.15
+    /// One press of the key, from the first moment to the pasted text.
+    private struct Take {
+        let id: UInt64
+        /// The spoken words are an instruction for the selected text.
+        let edit: Bool
+        let started: TimeInterval
+        let app: String?
+        var released: TimeInterval?
+        var context: Task<FieldContext, Never>?
+        /// Set when the user cancelled; the text is then only kept for "Undo".
+        var cancelled = false
+        var undone = false
+        var result: (text: String, language: String, seconds: Double)?
+    }
+
+    /// Where the last dictation went, to continue from there in apps that don't say what is before the cursor.
+    private struct Landing {
+        let text: String
+        let app: String?
+        let time: TimeInterval
+    }
 
     let models = ModelStore()
+    let history: HistoryStore
     var onPhase: (Phase) -> Void = { _ in }
 
     @Published private(set) var engineReady = false
     @Published private(set) var microphoneAllowed = false
     @Published private(set) var accessibilityAllowed = false
     @Published private(set) var problem: String?
-    /// Kept in memory only, newest first.
-    private(set) var recent: [String] = []
+    /// How long the microphone took to start, last time.
+    @Published private(set) var microphoneDelay: Double?
 
     private let settings: SettingsStore
     private let recorder = Recorder()
     private let hotKey = HotKeyMonitor()
+    private let sounds = Sounds()
     private let panel = PanelController()
     private var engine: SpeechEngine!
-    private var current: UInt64 = 0
+    private var lastID: UInt64 = 0
+    private var take: Take?
+    private var landing: Landing?
     private var phase = Phase.idle {
         didSet { if phase != oldValue { onPhase(phase) } }
     }
@@ -33,38 +56,72 @@ final class DictationController: ObservableObject {
 
     init(settings: SettingsStore) {
         self.settings = settings
+        history = HistoryStore(folder: models.directory.deletingLastPathComponent())
         engine = SpeechEngine { [weak self] in self?.handle($0) }
+    }
+
+    /// For snapshots: nothing is started, the state is given.
+    init(settings: SettingsStore, history: HistoryStore, ready: Bool) {
+        self.settings = settings
+        self.history = history
+        engineReady = ready
+        microphoneAllowed = ready
+        accessibilityAllowed = ready
     }
 
     var isSetUp: Bool { microphoneAllowed && accessibilityAllowed && engineReady }
 
     var statusLine: String {
         if models.progress != nil { return "Downloading the language model…" }
-        if !accessibilityAllowed || !microphoneAllowed { return "Permissions needed, see Settings" }
+        if !microphoneAllowed { return "samo may not use the microphone yet" }
+        if !accessibilityAllowed { return "samo may not notice the key or paste yet" }
         if !engineReady { return problem ?? "Loading…" }
         return "Hold \(settings.value.key.name) and speak"
     }
 
     func start() {
-        recorder.onAudio = { [weak self, engine] samples, level in
-            engine?.push(samples)
-            DispatchQueue.main.async { self?.panel.model.level = level }
+        hotKey.onStart = { [weak self] edit in self?.begin(edit: edit) }
+        hotKey.onHandsFree = { [weak self] in self?.panel.showHandsFree() }
+        hotKey.onFinish = { [weak self] in self?.end() }
+        hotKey.onCancel = { [weak self] byUser in self?.cancel(byUser: byUser) }
+        // not while the event tap waits for an answer
+        hotKey.onPasteLast = { [weak self] in DispatchQueue.main.async { self?.pasteLast() } }
+        panel.onStop = { [weak self] in
+            self?.hotKey.reset()
+            self?.end()
         }
-        hotKey.onAction = { [weak self] action in
-            // the event tap has to return quickly, and starting the microphone takes a while
-            DispatchQueue.main.async { self?.perform(action) }
+        panel.onCancel = { [weak self] in
+            self?.hotKey.reset()
+            self?.cancel(byUser: true)
         }
         refreshPermissions()
         // macOS does not say when the user changes these in System Settings
-        permissionTimer = .scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refreshPermissions() }
-        hotKey.key = settings.value.key
+        permissionTimer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refreshPermissions() }
+        permissionTimer?.tolerance = 0.5
+        apply(settings.value)
         configure()
         changes = settings.$value.dropFirst().removeDuplicates()
-            .debounce(for: .milliseconds(600), scheduler: DispatchQueue.main)
-            .sink { [weak self] value in
-                self?.hotKey.key = value.key
-                self?.configure()
+            .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
+            .scan((settings.value, settings.value)) { ($0.1, $1) }
+            .sink { [weak self] old, new in
+                self?.apply(new)
+                if Self.engineSettings(old) != Self.engineSettings(new) { self?.configure() }
             }
+    }
+
+    private func apply(_ s: Settings) {
+        hotKey.key = s.key
+        panel.place = s.place
+        panel.model.keySymbol = s.key.symbol
+        history.keep(days: s.historyDays)
+    }
+
+    /// Only what the engine uses, so that switching sounds off does not load the models again.
+    private static func engineSettings(_ s: Settings) -> Settings {
+        var e = Settings()
+        (e.languages, e.preview, e.vocabulary) = (s.languages, s.preview, s.vocabulary)
+        (e.replacements, e.removeFillers, e.spokenCommands) = (s.replacements, s.removeFillers, s.spokenCommands)
+        return e
     }
 
     // MARK: Permissions
@@ -105,60 +162,101 @@ final class DictationController: ObservableObject {
         engine.configure(settings.value, modelsDir: models.directory)
     }
 
-    private func perform(_ action: HotKeyLogic.Action) {
-        switch action {
-        case .start: begin()
-        case .finish: end()
-        case .cancel: cancel()
-        }
-    }
-
-    private func begin() {
-        guard phase != .recording else { return }
+    private func begin(edit: Bool) {
         guard engineReady, microphoneAllowed else {
             hotKey.reset()
             panel.show(message: statusLine)
             return
         }
-        current += 1
-        engine.start(id: current)
-        do {
-            try recorder.start()
-        } catch {
-            engine.cancel()
+        if edit, case .unavailable(let reason) = Polisher.availability {
             hotKey.reset()
-            phase = .idle
-            panel.show(message: error.localizedDescription)
+            panel.show(message: "Editing by voice: \(reason)")
             return
         }
+        lastID += 1
+        let id = lastID
+        var new = Take(
+            id: id, edit: edit, started: ProcessInfo.processInfo.systemUptime,
+            app: NSWorkspace.shared.frontmostApplication?.localizedName)
+        // the selection has to be read before anything else can change it
+        if edit { new.context = Task.detached(priority: .userInitiated) { FieldContext.read() } }
+        take = new
         phase = .recording
-        let id = current
-        // not for a quick accidental tap
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, self.phase == .recording, self.current == id else { return }
-            self.panel.showRecording()
-        }
+        panel.showRecording(edit: edit)
+        if edit || settings.value.polish { DispatchQueue.global().async { Polisher.warmUp() } }
+
+        let engine = engine!
+        recorder.start(
+            microphone: settings.value.microphone,
+            before: { engine.start(id: id) },
+            callbacks: .init(
+                onLive: { [weak self] in DispatchQueue.main.async { self?.microphoneIsLive(id) } },
+                onAudio: { [weak self] samples, levels in
+                    engine.push(samples)
+                    DispatchQueue.main.async { self?.panel.model.add(levels) }
+                },
+                onDone: { engine.finish() },
+                onFailure: { [weak self] error in
+                    engine.cancel()
+                    DispatchQueue.main.async { self?.fail(id, error.localizedDescription) }
+                }))
+    }
+
+    private func microphoneIsLive(_ id: UInt64) {
+        guard let take, take.id == id, phase == .recording else { return }
+        microphoneDelay = ProcessInfo.processInfo.systemUptime - take.started
+        panel.model.isLive = true
+        if settings.value.sounds { sounds.playStart() }
     }
 
     private func end() {
-        guard phase == .recording else { return }
+        guard phase == .recording, var ending = take else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        ending.released = now
+        // read what is around the cursor while the last words are recognized, so it costs no time
+        if ending.context == nil { ending.context = Task.detached(priority: .userInitiated) { FieldContext.read() } }
+        take = ending
         phase = .finishing
         panel.showFinishing()
-        let id = current
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.tail) { [weak self] in
-            guard let self, self.current == id, self.phase == .finishing else { return }
-            self.recorder.stop()
-            self.engine.finish()
-        }
+        recorder.finish(at: now)
+        if settings.value.sounds { sounds.playStop() }
     }
 
-    private func cancel() {
-        guard phase != .idle else { return }
-        recorder.stop()
-        engine.cancel()
-        current += 1 // events still on their way are for an old id
+    private func cancel(byUser: Bool) {
+        guard phase != .idle, var cancelled = take else { return }
+        let engine = engine!
         phase = .idle
-        panel.hide()
+        let spoke = ProcessInfo.processInfo.systemUptime - cancelled.started > 1
+        guard byUser, spoke, !cancelled.edit else {
+            take = nil
+            recorder.cancel { engine.cancel() }
+            panel.hide()
+            return
+        }
+        // recognize it all the same, so that "Undo" has something to give back
+        cancelled.cancelled = true
+        if cancelled.released == nil { recorder.cancel { engine.finish() } }
+        take = cancelled
+        let id = cancelled.id
+        panel.show(message: "Cancelled", action: "Undo", seconds: 4) { [weak self] in self?.undoCancel(id) }
+    }
+
+    private func undoCancel(_ id: UInt64) {
+        guard var back = take, back.id == id, back.cancelled else { return }
+        back.undone = true
+        back.released = ProcessInfo.processInfo.systemUptime
+        back.context = Task.detached(priority: .userInitiated) { FieldContext.read() }
+        take = back
+        panel.showFinishing()
+        if back.result != nil { deliver() }
+    }
+
+    private func fail(_ id: UInt64, _ message: String) {
+        guard take?.id == id else { return }
+        take = nil
+        hotKey.reset()
+        phase = .idle
+        panel.show(message: message)
     }
 
     private func handle(_ event: EngineEvent) {
@@ -169,35 +267,82 @@ final class DictationController: ObservableObject {
         case .missing(let packs):
             engineReady = false
             models.install(packs) { [weak self] in self?.configure() }
-        case .partial(let id, let text):
-            if id == current, phase == .recording { panel.model.text = text }
-        case .final(let id, let text):
-            guard id == current, phase == .finishing else { return }
-            phase = .idle
-            deliver(text)
+        case .language(let id, let code):
+            if id == take?.id { panel.model.language = code }
+        case .partial(let id, let text, let unsure):
+            if id == take?.id, phase == .recording { panel.model.show(text, unsure: unsure) }
+        case .final(let id, let text, let language, let seconds):
+            guard take?.id == id else { return }
+            take?.result = (text, language, seconds)
+            if take?.cancelled == false || take?.undone == true { deliver() }
         case .error(let id, let message):
             if id == 0 {
                 engineReady = false
                 problem = message
-            } else if id == current {
-                recorder.stop()
-                hotKey.reset()
-                phase = .idle
-                panel.show(message: message)
+            } else {
+                let engine = engine!
+                recorder.cancel { engine.cancel() }
+                fail(id, message)
             }
         }
     }
 
-    private func deliver(_ text: String) {
-        guard !text.isEmpty else {
-            panel.show(message: "No speech heard")
+    // MARK: Delivery
+
+    private func deliver() {
+        guard let done = take, let result = done.result, let context = done.context else { return }
+        guard !result.text.isEmpty else {
+            fail(done.id, "No speech heard")
             return
         }
-        recent.insert(text, at: 0)
-        recent = Array(recent.prefix(10))
-        switch Inserter.insert(text) {
-        case .inserted: panel.hide()
-        case .copied(let reason): panel.show(message: reason)
+        let polish = settings.value.polish
+        Task { @MainActor in
+            var field = await context.value
+            let text: String
+            if done.edit {
+                guard !field.selection.isEmpty else {
+                    fail(done.id, "Select some text first, then say how to change it")
+                    return
+                }
+                guard let edited = await Polisher.edit(field.selection, instruction: result.text) else {
+                    fail(done.id, "The text could not be changed")
+                    return
+                }
+                text = edited
+            } else {
+                if field.before.isEmpty, let landing, landing.app == done.app, landing.time > hotKey.lastInput {
+                    field.before = String(landing.text.suffix(60)) // nobody typed since: the cursor is behind it
+                }
+                let good = polish ? await Polisher.polish(result.text) : result.text
+                text = field.fit(good, language: result.language)
+            }
+            guard take?.id == done.id else { return } // cancelled, or a new one began meanwhile
+            take = nil
+            phase = .idle
+            put(text, app: done.app)
+            let now = ProcessInfo.processInfo.systemUptime
+            history.add(.init(
+                text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: result.language,
+                seconds: result.seconds, wait: now - (done.released ?? now), app: done.app))
         }
+    }
+
+    private func put(_ text: String, app: String?) {
+        switch Inserter.insert(text) {
+        case .inserted:
+            landing = Landing(text: text, app: app, time: ProcessInfo.processInfo.systemUptime)
+            panel.hide()
+        case .copied(let reason):
+            panel.show(message: reason)
+        }
+    }
+
+    private func pasteLast() {
+        guard phase == .idle else { return }
+        guard let last = history.items.first else {
+            panel.show(message: "Nothing dictated yet")
+            return
+        }
+        put(last.text, app: NSWorkspace.shared.frontmostApplication?.localizedName)
     }
 }

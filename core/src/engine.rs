@@ -41,7 +41,7 @@ pub struct Config {
     pub vocabulary: Vec<String>,
     pub replacements: Vec<Replacement>,
     pub remove_fillers: bool,
-    pub spoken_line_breaks: bool,
+    pub spoken_commands: bool,
     pub threads: usize,
 }
 
@@ -54,7 +54,7 @@ impl Default for Config {
             vocabulary: vec![],
             replacements: vec![],
             remove_fillers: true,
-            spoken_line_breaks: true,
+            spoken_commands: true,
             threads: 4,
         }
     }
@@ -67,8 +67,10 @@ pub enum Event {
     Ready { languages: Vec<String> },
     /// Model files that have to be installed first (catalog ids).
     Missing { packs: Vec<String> },
-    /// The whole preview so far; replaces the previous one.
-    Partial { id: u64, text: String },
+    /// The whole preview so far; replaces the previous one. The last `unsure` characters may still change.
+    Partial { id: u64, text: String, unsure: usize },
+    /// With several languages: the one this dictation is in.
+    Language { id: u64, language: String },
     /// The finished text. Empty when no speech was heard.
     Final { id: u64, text: String, language: String, audio_seconds: f32, wait_ms: u64 },
     /// `id` is 0 when it is not about a dictation.
@@ -220,7 +222,7 @@ fn load(config: Config) -> Result<Loaded, Event> {
     };
     let rules = Rules {
         remove_fillers: config.remove_fillers,
-        spoken_line_breaks: config.spoken_line_breaks,
+        spoken_commands: config.spoken_commands,
         replacements: config.replacements.clone(),
     };
     Ok(Loaded { config, rules, models, model_of, lid })
@@ -238,6 +240,7 @@ struct Live<'m> {
     session: Session<'m>,
     fixed: Vec<Word>,
     open: Vec<Word>,
+    tail: Vec<Word>,
     shown: String,
 }
 
@@ -253,7 +256,7 @@ impl<'m> Recognizers<'m> {
                 tinyasr::Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), ..Default::default() };
             let mut session = Session::new(model, language, options)?;
             session.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
-            Some(Live { session, fixed: vec![], open: vec![], shown: String::new() })
+            Some(Live { session, fixed: vec![], open: vec![], tail: vec![], shown: String::new() })
         } else {
             None
         };
@@ -272,25 +275,29 @@ impl<'m> Recognizers<'m> {
     }
 
     /// The new preview, if it changed.
-    fn preview(&mut self, pcm: &[f32]) -> Option<String> {
+    fn preview(&mut self, pcm: &[f32]) -> Option<(String, usize)> {
         let live = self.live.as_mut()?;
         for e in live.session.push(pcm) {
             match e {
                 tinyasr::Event::Commit(w) => {
                     live.fixed.extend(w);
                     live.open.clear();
+                    live.tail.clear();
                 }
                 tinyasr::Event::Replace(w) => live.fixed = w,
-                tinyasr::Event::Partial { open, tail } => live.open = open.into_iter().chain(tail).collect(),
+                tinyasr::Event::Partial { open, tail } => (live.open, live.tail) = (open, tail),
                 tinyasr::Event::Eou { .. } => {}
             }
         }
         let mut words = live.fixed.clone();
         words.extend(live.open.iter().cloned());
+        let sure = text::join(&words).chars().count();
+        words.extend(live.tail.iter().cloned());
         let text = text::join(&words);
         (text != live.shown).then(|| {
             live.shown = text.clone();
-            text
+            let unsure = text.chars().count().saturating_sub(sure);
+            (text, unsure)
         })
     }
 
@@ -378,6 +385,7 @@ fn dictate(
                             return later;
                         }
                     }
+                    emit(Event::Language { id, language });
                     pcm = std::mem::take(&mut waiting);
                 } else if pcm.len() > MAX_BACKLOG
                     && let Some(r) = &mut recognizers
@@ -388,9 +396,9 @@ fn dictate(
                 r.push(&pcm);
                 // once the key is up only the final text matters
                 if !matches!(held, Some(Command::Finish | Command::Cancel))
-                    && let Some(text) = r.preview(&pcm)
+                    && let Some((text, unsure)) = r.preview(&pcm)
                 {
-                    emit(Event::Partial { id, text });
+                    emit(Event::Partial { id, text, unsure });
                 }
             }
             Command::Finish => {

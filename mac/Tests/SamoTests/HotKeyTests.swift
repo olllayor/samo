@@ -46,7 +46,9 @@ final class EngineEventTests: XCTestCase {
         XCTAssertEqual(event(#"{"type":"missing","packs":["vad"]}"#), .missing(["vad"]))
         XCTAssertEqual(
             event(#"{"type":"final","id":3,"text":"Hi.","language":"en","audio_seconds":1.5,"wait_ms":80}"#),
-            .final(id: 3, text: "Hi."))
+            .final(id: 3, text: "Hi.", language: "en", seconds: 1.5))
+        XCTAssertEqual(
+            event(#"{"type":"partial","id":3,"text":"Hi you","unsure":3}"#), .partial(id: 3, text: "Hi you", unsure: 3))
         XCTAssertNil(event("{}"))
     }
 
@@ -56,9 +58,45 @@ final class EngineEventTests: XCTestCase {
         XCTAssertGreaterThan(models.languages.count, 70)
     }
 
-    func testVocabularyIsSplitOnCommasAndLines() {
-        var s = Settings()
-        s.vocabulary = "samo, tiny asr\n Tashkent ,"
-        XCTAssertEqual(s.vocabularyList, ["samo", "tiny asr", "Tashkent"])
+    func testSettingsSurviveAnUpdate() throws {
+        // saved by an older version: some are missing, one has another type
+        let old = #"{"languages":["ru"],"key":"fn","vocabulary":"samo","preview":false}"#
+        let s = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
+        XCTAssertEqual(s.languages, ["ru"])
+        XCTAssertEqual(s.key, .fn)
+        XCTAssertFalse(s.preview)
+        XCTAssertEqual(s.vocabulary, [])
+        XCTAssertEqual(s.historyDays, 30)
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)), s)
+    }
+
+    func testFitsTheTextAtTheCursor() {
+        let field = FieldContext(before: "This is ", after: "", selection: "")
+        XCTAssertEqual(field.fit("The end.", language: "en"), "the end.")
+    }
+
+    func testPreviewMarksTheUnsureEnd() {
+        let m = PanelModel()
+        m.show("Привет мир", unsure: 4)
+        XCTAssertEqual(m.sure, "Привет")
+        XCTAssertEqual(m.unsure, " мир")
+        m.show("ab", unsure: 9)
+        XCTAssertEqual(m.unsure, "ab")
+    }
+
+    func testHistoryKeepsAndForgets() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let h = HistoryStore(folder: folder)
+        h.add(Dictation(date: Date().addingTimeInterval(-10 * 86_400), text: "old one", language: "en", seconds: 6, wait: 0.3))
+        h.add(Dictation(text: "one two three four", language: "en", seconds: 6, wait: 0.1))
+        XCTAssertEqual(HistoryStore(folder: folder).items, h.items)
+        XCTAssertEqual(h.words, 6)
+        XCTAssertEqual(h.wordsPerMinute, 30)
+        h.keep(days: 1)
+        XCTAssertEqual(h.items.map(\.text), ["one two three four"])
+        h.keep(days: 0)
+        XCTAssertEqual(h.items.count, 1) // still there for "paste last"
+        XCTAssertTrue(HistoryStore(folder: folder).items.isEmpty)
     }
 }

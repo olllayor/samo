@@ -41,8 +41,10 @@ fn result(rx: &Receiver<Event>, want: u64) -> (String, String, usize) {
     let mut previews = 0;
     loop {
         match next(rx) {
-            Event::Partial { id, .. } => {
+            Event::Language { id, .. } => assert_eq!(id, want),
+            Event::Partial { id, text, unsure } => {
                 assert_eq!(id, want);
+                assert!(unsure <= text.chars().count());
                 previews += 1;
             }
             Event::Final { id, text, language, .. } => {

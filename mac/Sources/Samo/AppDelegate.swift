@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showIcon(.idle)
         controller.onPhase = { [weak self] in self?.showIcon($0) }
         controller.start()
-        if !controller.isSetUp { openSettings() }
+        if !settings.value.setupDone { openWindow() }
     }
 
     private func showIcon(_ phase: DictationController.Phase) {
@@ -28,6 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "samo")
     }
 
+    /// Opening the app again, from Spotlight or the Finder, shows its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openWindow()
+        return true
+    }
+
     // MARK: Menu, rebuilt each time it opens
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -35,22 +41,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = NSMenuItem(title: controller.statusLine, action: nil, keyEquivalent: "")
         status.isEnabled = false
         menu.addItem(status)
-        if !controller.recent.isEmpty {
+        let recent = controller.history.items.prefix(5)
+        if !recent.isEmpty {
             menu.addItem(.separator())
-            let title = NSMenuItem(title: "Copy recent dictation", action: nil, keyEquivalent: "")
-            let recent = NSMenu()
-            for text in controller.recent {
-                let short = text.replacingOccurrences(of: "\n", with: " ").prefix(60)
-                let item = NSMenuItem(title: String(short), action: #selector(copyRecent), keyEquivalent: "")
-                item.target = self
-                item.representedObject = text
-                recent.addItem(item)
-            }
-            title.submenu = recent
+            let title = NSMenuItem(title: "Copy a recent dictation", action: nil, keyEquivalent: "")
+            title.isEnabled = false
             menu.addItem(title)
+            for dictation in recent {
+                let line = dictation.text.replacingOccurrences(of: "\n", with: " ")
+                let item = NSMenuItem(
+                    title: line.count > 50 ? line.prefix(50) + "…" : line, action: #selector(copyRecent), keyEquivalent: "")
+                item.target = self
+                item.representedObject = dictation.text
+                menu.addItem(item)
+            }
         }
         menu.addItem(.separator())
-        let open = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let open = NSMenuItem(title: "Open samo…", action: #selector(openWindow), keyEquivalent: ",")
         open.target = self
         menu.addItem(open)
         menu.addItem(NSMenuItem(title: "Quit samo", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
@@ -58,18 +65,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func copyRecent(_ item: NSMenuItem) {
         guard let text = item.representedObject as? String else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Inserter.copy(text)
     }
 
-    @objc private func openSettings() {
+    @objc private func openWindow() {
         if window == nil {
-            let view = SettingsView(settings: settings, controller: controller, models: controller.models)
+            let view = MainView(
+                settings: settings, controller: controller, models: controller.models, history: controller.history)
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
             w.title = "samo"
-            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.isReleasedWhenClosed = false
+            w.setContentSize(NSSize(width: 820, height: 620))
             w.center()
+            w.setFrameAutosaveName("main")
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)

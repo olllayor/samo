@@ -6,11 +6,21 @@ enum HotKey: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// As on a key cap.
+    var symbol: String {
+        switch self {
+        case .rightOption: "⌥"
+        case .rightCommand: "⌘"
+        case .rightControl: "⌃"
+        case .fn: "fn"
+        }
+    }
+
     var name: String {
         switch self {
-        case .rightOption: "Right Option ⌥"
-        case .rightCommand: "Right Command ⌘"
-        case .rightControl: "Right Control ⌃"
+        case .rightOption: "Right Option"
+        case .rightCommand: "Right Command"
+        case .rightControl: "Right Control"
         case .fn: "Fn (Globe)"
         }
     }
@@ -48,6 +58,7 @@ struct HotKeyLogic {
     private var state = State.idle
 
     var isActive: Bool { state != .idle }
+    var isHandsFree: Bool { state == .handsFree }
 
     mutating func keyDown(at t: TimeInterval) -> Action? {
         switch state {
@@ -101,7 +112,18 @@ final class HotKeyMonitor {
     var key = HotKey.rightOption {
         didSet { if key != oldValue { logic.reset() } }
     }
-    var onAction: (HotKeyLogic.Action) -> Void = { _ in }
+    /// `edit`: Shift was down too, which means "change the selected text" and not "write".
+    var onStart: (_ edit: Bool) -> Void = { _ in }
+    var onHandsFree: () -> Void = {}
+    var onFinish: () -> Void = {}
+    /// `byUser`: with Escape, and not because the key turned out to be part of a shortcut or a stray tap.
+    var onCancel: (_ byUser: Bool) -> Void = { _ in }
+    var onPasteLast: () -> Void = {}
+    /// When the user last typed or clicked. Until then the cursor is where the last dictation left it.
+    private(set) var lastInput: TimeInterval = 0
+
+    /// Marks the key presses samo makes itself.
+    static let ownEvent: Int64 = 0x73616D6F
 
     private var logic = HotKeyLogic()
     private var tap: CFMachPort?
@@ -113,7 +135,7 @@ final class HotKeyMonitor {
     @discardableResult
     func start() -> Bool {
         if tap != nil { return true }
-        let events = [CGEventType.flagsChanged, .keyDown].reduce(CGEventMask(0)) { $0 | 1 << CGEventMask($1.rawValue) }
+        let events = [CGEventType.flagsChanged, .keyDown, .leftMouseDown].reduce(CGEventMask(0)) { $0 | 1 << CGEventMask($1.rawValue) }
         tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: events,
             callback: { _, type, event, context in
@@ -135,6 +157,7 @@ final class HotKeyMonitor {
 
     /// True swallows the event.
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        if event.getIntegerValueField(.eventSourceUserData) == Self.ownEvent { return false }
         let now = ProcessInfo.processInfo.systemUptime
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
@@ -142,12 +165,17 @@ final class HotKeyMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             if logic.isActive {
                 logic.reset()
-                onAction(.cancel)
+                onCancel(false)
             }
+        case .leftMouseDown:
+            lastInput = now
         case .flagsChanged:
             guard event.getIntegerValueField(.keyboardEventKeycode) == key.keyCode else { break }
             if event.flags.rawValue & key.mask != 0 {
-                send(logic.keyDown(at: now))
+                let edit = event.flags.contains(.maskShift)
+                let wasHandsFree = logic.isHandsFree
+                send(logic.keyDown(at: now), edit: edit)
+                if logic.isHandsFree, !wasHandsFree { onHandsFree() }
             } else {
                 send(logic.keyUp(at: now))
                 DispatchQueue.main.asyncAfter(deadline: .now() + HotKeyLogic.gap + 0.01) { [weak self] in
@@ -156,11 +184,18 @@ final class HotKeyMonitor {
                 }
             }
         case .keyDown:
-            if logic.isActive, event.getIntegerValueField(.keyboardEventKeycode) == 53 { // Escape
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if logic.isActive, code == 53 { // Escape
                 logic.reset()
-                onAction(.cancel)
+                onCancel(true)
                 return true
             }
+            let modifiers = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+            if code == 9, modifiers == [.maskCommand, .maskControl] { // ⌃⌘V
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { onPasteLast() }
+                return true
+            }
+            lastInput = now
             send(logic.otherKeyDown())
         default:
             break
@@ -168,7 +203,12 @@ final class HotKeyMonitor {
         return false
     }
 
-    private func send(_ action: HotKeyLogic.Action?) {
-        if let action { onAction(action) }
+    private func send(_ action: HotKeyLogic.Action?, edit: Bool = false) {
+        switch action {
+        case .start: onStart(edit)
+        case .finish: onFinish()
+        case .cancel: onCancel(false)
+        case nil: break
+        }
     }
 }

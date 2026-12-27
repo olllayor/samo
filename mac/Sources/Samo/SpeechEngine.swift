@@ -4,8 +4,10 @@ import Foundation
 enum EngineEvent: Equatable {
     case ready
     case missing([String])
-    case partial(id: UInt64, text: String)
-    case final(id: UInt64, text: String)
+    case language(id: UInt64, code: String)
+    /// The last `unsure` Unicode scalars may still change.
+    case partial(id: UInt64, text: String, unsure: Int)
+    case final(id: UInt64, text: String, language: String, seconds: Double)
     case error(id: UInt64, message: String)
 
     private struct Raw: Decodable {
@@ -14,6 +16,9 @@ enum EngineEvent: Equatable {
         var text: String?
         var message: String?
         var packs: [String]?
+        var language: String?
+        var unsure: Int?
+        var audio_seconds: Double?
     }
 
     init?(json: Data) {
@@ -21,8 +26,11 @@ enum EngineEvent: Equatable {
         switch raw.type {
         case "ready": self = .ready
         case "missing": self = .missing(raw.packs ?? [])
-        case "partial": self = .partial(id: raw.id ?? 0, text: raw.text ?? "")
-        case "final": self = .final(id: raw.id ?? 0, text: raw.text ?? "")
+        case "language": self = .language(id: raw.id ?? 0, code: raw.language ?? "")
+        case "partial": self = .partial(id: raw.id ?? 0, text: raw.text ?? "", unsure: raw.unsure ?? 0)
+        case "final":
+            self = .final(
+                id: raw.id ?? 0, text: raw.text ?? "", language: raw.language ?? "", seconds: raw.audio_seconds ?? 0)
         case "error": self = .error(id: raw.id ?? 0, message: raw.message ?? "Unknown error")
         default: return nil
         }
@@ -43,7 +51,7 @@ final class SpeechEngine {
         var vocabulary: [String]
         var replacements: [[String: String]]
         var remove_fillers: Bool
-        var spoken_line_breaks: Bool
+        var spoken_commands: Bool
         var threads: Int
     }
 
@@ -67,10 +75,10 @@ final class SpeechEngine {
             models_dir: modelsDir.path,
             languages: s.languages,
             preview: s.preview,
-            vocabulary: s.vocabularyList,
+            vocabulary: s.vocabulary,
             replacements: s.replacements.map { ["from": $0.from, "to": $0.to] },
             remove_fillers: s.removeFillers,
-            spoken_line_breaks: s.spokenLineBreaks,
+            spoken_commands: s.spokenCommands,
             threads: Self.performanceCores
         )
         guard let data = try? JSONEncoder().encode(config) else { return }
