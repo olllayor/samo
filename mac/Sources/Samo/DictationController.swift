@@ -321,6 +321,7 @@ final class DictationController: ObservableObject {
             let field = continued(await context.value, app: done.app)
             var text: String
             var open = false
+            var dot = "" // the one left out before
             if done.edit {
                 guard !field.selection.isEmpty else {
                     fail(done.id, "Select some text first, then say how to change it")
@@ -334,7 +335,7 @@ final class DictationController: ObservableObject {
             } else {
                 let good = polish ? await Polisher.polish(result.text) : result.text
                 text = field.fit(good, language: result.language)
-                if follows(done.app)?.open == true { text = "." + text }
+                if follows(done.app)?.open == true { dot = "." }
                 if done.chat, settings.value.casualChat, text.hasSuffix("."), !text.hasSuffix("..") {
                     text.removeLast()
                     open = true
@@ -343,7 +344,7 @@ final class DictationController: ObservableObject {
             guard take?.id == done.id else { return } // cancelled, or a new one began meanwhile
             take = nil
             phase = .idle
-            let inserted = put(text, app: done.app, open: open)
+            let inserted = put(dot + text, app: done.app, open: open)
             if inserted, !done.edit, settings.value.learnCorrections { watcher.watch(text, language: result.language) }
             let now = ProcessInfo.processInfo.systemUptime
             history.add(.init(

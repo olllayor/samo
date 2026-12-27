@@ -41,6 +41,10 @@ enum Screen {
             if isOver { return }
             switch attribute(kAXRoleAttribute, of: element) as? String {
             case kAXStaticTextRole: add(text: attribute(kAXValueAttribute, of: element) as? String)
+            case kAXTextFieldRole, kAXComboBoxRole:
+                if attribute(kAXSubroleAttribute, of: element) as? String != kAXSecureTextFieldSubrole {
+                    add(text: attribute(kAXValueAttribute, of: element) as? String)
+                }
             case kAXTextAreaRole: add(text: visibleText(of: element))
             default:
                 let inside = children(of: element)
@@ -56,7 +60,8 @@ enum Screen {
         }
     }
 
-    /// Only what is in view, because a text can be a whole book.
+    /// Only what is in view, because a text can be a whole book. Web pages don't tell what is in view, so there it is the
+    /// beginning.
     private static func visibleText(of element: AXUIElement) -> String? {
         guard let range = attribute(kAXVisibleCharacterRangeAttribute, of: element) else {
             return attribute(kAXValueAttribute, of: element) as? String

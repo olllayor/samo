@@ -16,7 +16,7 @@ Checked on 27 December 2026. What Wispr Flow does comes from its own help pages 
 | Cancel, undo, paste last | Yes | Yes | Even |
 | History with search | Yes, on the device; failed ones can be retried from audio | Yes, text only, for as long as you choose | Even |
 | Fits text around the cursor | Yes, and uses names from the screen | Spaces, capital and full stop, names from the window in front, no last full stop in chat apps. Does not change the wording to suit the app | Wispr Flow for tone |
-| Learns from corrections | Yes ([help](https://docs.wisprflow.ai/articles/4052411709-teach-flow-your-words-with-the-dictionary)) | Names and terms, on this Mac, each with an Undo | Open |
+| Learns from corrections | Yes ([help](https://docs.wisprflow.ai/articles/4052411709-teach-flow-your-words-with-the-dictionary)) | Names and terms, on this Mac, with an Undo right after | Open |
 | Fillers and corrections | A language model removes fillers and fixes grammar by default, and can reword | Fixed rules remove "um", doubled words and "scratch that", English only. Never rewords unless asked | Wispr Flow for polish, samo for exact words |
 | Grammar repair | On by default | Optional, macOS's own model, 0.5 s. In our one test it left "the tests they fail" as it was | Wispr Flow |
 | Editing by voice | Paid plans | Built, needs Apple Intelligence, not tried yet | Open |

@@ -359,7 +359,10 @@ pub fn corrections(old: &str, new: &str, dictated: &str) -> Option<Vec<Correctio
         return None;
     }
     let start = old.rfind(dictated)?;
-    let first = old[..start].split_whitespace().count();
+    let before = &old[..start];
+    // written right behind something, as in "(Nilufer", the first word is one with it
+    let attached = before.ends_with(|c: char| !c.is_whitespace());
+    let first = before.split_whitespace().count() - usize::from(attached);
     let a: Vec<&str> = old.split_whitespace().map(bare).collect();
     let raw: Vec<&str> = new.split_whitespace().collect();
     let b: Vec<&str> = raw.iter().copied().map(bare).collect();
@@ -516,6 +519,8 @@ mod tests {
             pair("Karimof", "Karimov", true),
         ]));
         assert_eq!(fixed("ask the Nilufer now", "ask Nilufar now", "ask the Nilufer now"), Some(vec![pair("Nilufer", "Nilufar", true)]));
+        // right behind a bracket
+        assert_eq!(fixed("Ask (Nilufer) now", "Ask (Nilufar) now", "Nilufer"), Some(vec![pair("Nilufer", "Nilufar", true)]));
         // only the capitals, and the only word there is
         assert_eq!(fixed("on github now", "on GitHub now", "on github now"), Some(vec![pair("github", "GitHub", true)]));
         assert_eq!(fixed("Nilufer", "Nilufar", "Nilufer"), Some(vec![pair("Nilufer", "Nilufar", false)]));
