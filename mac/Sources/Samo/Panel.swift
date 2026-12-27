@@ -66,6 +66,11 @@ final class PanelController {
 
     static let size = NSSize(width: 520, height: 150)
 
+    /// The first panel takes some 30 ms longer to make than later ones, so that is done before the key is pressed.
+    func prepare() {
+        if window == nil { window = makeWindow() }
+    }
+
     func showRecording(edit: Bool) {
         model.reset(edit: edit)
         show(.recording, move: true) // a message may still be up on another screen
@@ -97,16 +102,21 @@ final class PanelController {
 
     private func show(_ mode: PanelModel.Mode, move moves: Bool = false) {
         hiding?.cancel()
-        let window = window ?? makeWindow()
-        self.window = window
-        let wasVisible = window.isVisible && window.alphaValue > 0.9
         model.mode = mode
+        var window = window ?? makeWindow()
+        if moves || !window.isVisible || window.alphaValue < 0.9 {
+            // A new one each time: when any full screen app closes, macOS takes the panel out of the spaces of all the
+            // others, and showing it again does not bring it back there. Setting collectionBehavior again doesn't either.
+            window.close()
+            window = makeWindow()
+            move(window)
+        }
+        self.window = window
         window.ignoresMouseEvents = switch mode {
         case .handsFree: false
         case .message(_, let action): action == nil
         default: true
         }
-        if moves || !wasVisible { move(window) }
         // set without animation: when it shows up counts, and a fade would only delay it
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -129,6 +139,7 @@ final class PanelController {
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false // the view draws its own, which follows its shape

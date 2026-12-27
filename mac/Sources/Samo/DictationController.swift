@@ -80,6 +80,7 @@ final class DictationController: ObservableObject {
     }
 
     func start() {
+        panel.prepare()
         hotKey.onStart = { [weak self] edit in self?.begin(edit: edit) }
         hotKey.onHandsFree = { [weak self] in self?.panel.showHandsFree() }
         hotKey.onFinish = { [weak self] in self?.end() }
