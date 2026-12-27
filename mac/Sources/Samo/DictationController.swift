@@ -297,7 +297,7 @@ final class DictationController: ObservableObject {
         }
         let polish = settings.value.polish
         Task { @MainActor in
-            var field = await context.value
+            let field = continued(await context.value, app: done.app)
             let text: String
             if done.edit {
                 guard !field.selection.isEmpty else {
@@ -310,9 +310,6 @@ final class DictationController: ObservableObject {
                 }
                 text = edited
             } else {
-                if field.before.isEmpty, let landing, landing.app == done.app, landing.time > hotKey.lastInput {
-                    field.before = String(landing.text.suffix(60)) // nobody typed since: the cursor is behind it
-                }
                 let good = polish ? await Polisher.polish(result.text) : result.text
                 text = field.fit(good, language: result.language)
             }
@@ -325,6 +322,14 @@ final class DictationController: ObservableObject {
                 text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: result.language,
                 seconds: result.seconds, wait: now - (done.released ?? now), app: done.app))
         }
+    }
+
+    /// `field`, and when the app didn't say what is before the cursor, the last dictation, if the cursor is still behind it.
+    private func continued(_ field: FieldContext, app: String?) -> FieldContext {
+        guard field.before.isEmpty, let landing, landing.app == app, landing.time > hotKey.lastInput else { return field }
+        var field = field
+        field.before = String(landing.text.suffix(60))
+        return field
     }
 
     private func put(_ text: String, app: String?) {
@@ -343,6 +348,11 @@ final class DictationController: ObservableObject {
             panel.show(message: "Nothing dictated yet")
             return
         }
-        put(last.text, app: NSWorkspace.shared.frontmostApplication?.localizedName)
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName
+        Task { @MainActor in
+            let field = continued(await Task.detached(priority: .userInitiated) { FieldContext.read() }.value, app: app)
+            guard phase == .idle else { return } // a dictation began meanwhile
+            put(field.fit(last.text, language: last.language), app: app)
+        }
     }
 }

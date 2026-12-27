@@ -68,7 +68,7 @@ final class PanelController {
 
     func showRecording(edit: Bool) {
         model.reset(edit: edit)
-        show(.recording)
+        show(.recording, move: true) // a message may still be up on another screen
     }
 
     func showHandsFree() { show(.handsFree) }
@@ -95,7 +95,7 @@ final class PanelController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.13, execute: work)
     }
 
-    private func show(_ mode: PanelModel.Mode) {
+    private func show(_ mode: PanelModel.Mode, move moves: Bool = false) {
         hiding?.cancel()
         let window = window ?? makeWindow()
         self.window = window
@@ -106,7 +106,7 @@ final class PanelController {
         case .message(_, let action): action == nil
         default: true
         }
-        if !wasVisible { move(window) }
+        if moves || !wasVisible { move(window) }
         // set without animation: when it shows up counts, and a fade would only delay it
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0

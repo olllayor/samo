@@ -135,7 +135,8 @@ final class HotKeyMonitor {
     @discardableResult
     func start() -> Bool {
         if tap != nil { return true }
-        let events = [CGEventType.flagsChanged, .keyDown, .leftMouseDown].reduce(CGEventMask(0)) { $0 | 1 << CGEventMask($1.rawValue) }
+        let events = [CGEventType.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            .reduce(CGEventMask(0)) { $0 | 1 << CGEventMask($1.rawValue) }
         tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: events,
             callback: { _, type, event, context in
@@ -167,7 +168,7 @@ final class HotKeyMonitor {
                 logic.reset()
                 onCancel(false)
             }
-        case .leftMouseDown:
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             lastInput = now
         case .flagsChanged:
             guard event.getIntegerValueField(.keyboardEventKeycode) == key.keyCode else { break }

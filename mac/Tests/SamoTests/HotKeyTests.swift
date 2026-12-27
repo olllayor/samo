@@ -59,13 +59,14 @@ final class EngineEventTests: XCTestCase {
     }
 
     func testSettingsSurviveAnUpdate() throws {
-        // saved by an older version: some are missing, one has another type
-        let old = #"{"languages":["ru"],"key":"fn","vocabulary":"samo","preview":false}"#
+        // saved by the first version: some are missing, one has another name and one another type
+        let old = #"{"languages":["ru"],"key":"fn","vocabulary":"samo, tiny asr\n Tashkent ,","preview":false,"spokenLineBreaks":false}"#
         let s = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
         XCTAssertEqual(s.languages, ["ru"])
         XCTAssertEqual(s.key, .fn)
         XCTAssertFalse(s.preview)
-        XCTAssertEqual(s.vocabulary, [])
+        XCTAssertEqual(s.vocabulary, ["samo", "tiny asr", "Tashkent"])
+        XCTAssertFalse(s.spokenCommands)
         XCTAssertEqual(s.historyDays, 30)
         XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)), s)
     }
