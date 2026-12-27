@@ -66,8 +66,7 @@ final class PanelController {
 
     static let size = NSSize(width: 520, height: 150)
 
-    /// Makes the panel ahead of its first use. Call it while samo is a menu bar app only: macOS ties a window made by an
-    /// app with a Dock icon to that app's own spaces.
+    /// The first panel takes some 30 ms longer to make than later ones, so that is done before the key is pressed.
     func prepare() {
         if window == nil { window = makeWindow() }
     }
@@ -103,16 +102,21 @@ final class PanelController {
 
     private func show(_ mode: PanelModel.Mode, move moves: Bool = false) {
         hiding?.cancel()
-        let window = window ?? makeWindow()
-        self.window = window
-        let wasVisible = window.isVisible && window.alphaValue > 0.9
         model.mode = mode
+        var window = window ?? makeWindow()
+        if moves || !window.isVisible || window.alphaValue < 0.9 {
+            // A new one each time: when any full screen app closes, macOS takes the panel out of the spaces of all the
+            // others, and showing it again does not bring it back there. Setting collectionBehavior again doesn't either.
+            window.close()
+            window = makeWindow()
+            move(window)
+        }
+        self.window = window
         window.ignoresMouseEvents = switch mode {
         case .handsFree: false
         case .message(_, let action): action == nil
         default: true
         }
-        if moves || !wasVisible { move(window) }
         // set without animation: when it shows up counts, and a fade would only delay it
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -132,13 +136,10 @@ final class PanelController {
     private func makeWindow() -> NSPanel {
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        // Over full screen apps too. Lower levels stay behind them, and without canJoinAllApplications the panel is kept
-        // out of the space of another app: https://developer.apple.com/forums/thread/826308
-        panel.level = .screenSaver
-        panel.collectionBehavior = [
-            .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
-        ]
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false // the view draws its own, which follows its shape
