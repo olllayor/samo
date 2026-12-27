@@ -381,7 +381,7 @@ struct WordsView: View {
             } header: {
                 Text("Names and terms")
             } footer: {
-                Footnote("samo listens for these. Add people, products and places it gets wrong.")
+                Footnote("samo listens for these. Add people, products and places it gets wrong, or correct them right after dictating and samo adds them itself.")
             }
             Section {
                 ForEach($settings.value.replacements) { $r in

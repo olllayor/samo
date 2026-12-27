@@ -26,6 +26,10 @@ const DETECT_AFTER: usize = RATE * 5 / 2;
 const DETECT_EVERY: usize = RATE / 2;
 /// Under this probability the detected language is a guess, and the last one used is the better guess.
 const SURE: f32 = 0.6;
+/// How many phrases tinyasr listens for.
+const PHRASES: usize = 64;
+/// At most so many of them are names from the screen. The rest is for the user's vocabulary.
+const SCREEN_NAMES: usize = 32;
 /// When this much audio is waiting, the preview is dropped so that the final text is not late.
 const MAX_BACKLOG: usize = RATE * 2;
 
@@ -81,6 +85,7 @@ enum Command {
     Configure(Box<Config>),
     Start(u64),
     Audio(Vec<f32>),
+    Screen(u64, String),
     Finish,
     Cancel,
 }
@@ -116,6 +121,12 @@ impl Engine {
     /// Mono 16 kHz audio in [-1, 1], any length.
     pub fn push(&self, pcm: &[f32]) {
         self.send(Command::Audio(pcm.to_vec()));
+    }
+
+    /// What is on the screen during dictation `id`, nearest to the cursor first. Its names are listened for in this
+    /// dictation only. Can come any time after `start`, and counts from the sentence being spoken.
+    pub fn screen(&self, id: u64, text: String) {
+        self.send(Command::Screen(id, text));
     }
 
     /// Ends the dictation; `Final` or `Error` follows.
@@ -183,7 +194,7 @@ fn run(rx: Receiver<Command>, emit: impl Fn(Event)) {
                 }
             }
             // left over from a dictation that ended early
-            Command::Audio(_) | Command::Finish | Command::Cancel => {}
+            Command::Audio(_) | Command::Screen(..) | Command::Finish | Command::Cancel => {}
         }
     }
 }
@@ -230,6 +241,8 @@ fn load(config: Config) -> Result<Loaded, Event> {
 
 /// The recognizers of one dictation, once its language is known.
 struct Recognizers<'m> {
+    model: &'m Models,
+    config: &'m Config,
     language: String,
     full: Transcription<'m>,
     words: Vec<Word>,
@@ -245,22 +258,38 @@ struct Live<'m> {
 }
 
 impl<'m> Recognizers<'m> {
-    fn new(l: &'m Loaded, language: &str) -> Result<Recognizers<'m>, String> {
+    fn new(l: &'m Loaded, language: &str, screen: &str) -> Result<Recognizers<'m>, String> {
         let model = l.model_of.get(language).and_then(|&i| l.models.get(i)).ok_or("this language is not loaded")?;
-        let vocabulary: Vec<&str> = l.config.vocabulary.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        let mut full = Transcription::new(model, language, tinyasr::DEFAULT_BEAM)?;
-        full.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
+        let full = Transcription::new(model, language, tinyasr::DEFAULT_BEAM)?;
         let live = if l.config.preview {
             let clock = Instant::now();
             let options =
                 tinyasr::Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), ..Default::default() };
-            let mut session = Session::new(model, language, options)?;
-            session.set_context_phrases(&vocabulary, tinyasr::DEFAULT_CONTEXT_SCORE);
+            let session = Session::new(model, language, options)?;
             Some(Live { session, fixed: vec![], open: vec![], tail: vec![], shown: Default::default() })
         } else {
             None
         };
-        Ok(Recognizers { language: language.to_string(), full, words: vec![], live })
+        let mut new =
+            Recognizers { model, config: &l.config, language: language.to_string(), full, words: vec![], live };
+        new.listen_for(screen);
+        Ok(new)
+    }
+
+    /// Sets the words to listen for: the vocabulary and the names on the screen, nearest first.
+    fn listen_for(&mut self, screen: &str) {
+        // only with a capital: everyday rare words ("migration") are heard well enough without help
+        let mut names = self.model.rare_words(&self.language, screen, usize::MAX);
+        names.retain(|w| w.contains(char::is_uppercase));
+        names.sort_by_cached_key(|w| screen.find(w.as_str()));
+        names.truncate(SCREEN_NAMES);
+        let vocabulary = self.config.vocabulary.iter().map(|s| s.trim()).filter(|s| !s.is_empty());
+        let mut phrases: Vec<&str> = vocabulary.take(PHRASES - names.len()).collect();
+        phrases.extend(names.iter().map(String::as_str));
+        self.full.set_context_phrases(&phrases, tinyasr::DEFAULT_CONTEXT_SCORE);
+        if let Some(live) = &mut self.live {
+            live.session.set_context_phrases(&phrases, tinyasr::DEFAULT_CONTEXT_SCORE);
+        }
     }
 
     fn push(&mut self, pcm: &[f32]) {
@@ -336,6 +365,7 @@ fn dictate(
     last_language: &mut Option<String>,
 ) -> Vec<Command> {
     let mut waiting: Vec<f32> = Vec::new(); // audio no recognizer has heard, while the language is open
+    let mut screen = String::new();
     let mut tried = 0;
     let mut total = 0;
     let mut recognizers: Option<Recognizers> = None;
@@ -344,7 +374,7 @@ fn dictate(
     let fail = |message: String| emit(Event::Error { id, message });
 
     if l.lid.is_none() {
-        match Recognizers::new(l, &l.config.languages[0]) {
+        match Recognizers::new(l, &l.config.languages[0], &screen) {
             Ok(r) => recognizers = Some(r),
             Err(e) => {
                 fail(e);
@@ -379,7 +409,7 @@ fn dictate(
                     }
                     tried = waiting.len();
                     let Some(language) = choose(l, &waiting, false, last_language.as_deref()) else { continue };
-                    match Recognizers::new(l, &language) {
+                    match Recognizers::new(l, &language, &screen) {
                         Ok(r) => recognizers = Some(r),
                         Err(e) => {
                             fail(e);
@@ -402,12 +432,20 @@ fn dictate(
                     emit(Event::Partial { id, text, unsure });
                 }
             }
+            Command::Screen(of, text) => {
+                if of == id {
+                    screen = text;
+                    if let Some(r) = &mut recognizers {
+                        r.listen_for(&screen);
+                    }
+                }
+            }
             Command::Finish => {
                 let released = Instant::now();
                 if recognizers.is_none()
                     && let Some(language) = choose(l, &waiting, true, last_language.as_deref())
                 {
-                    match Recognizers::new(l, &language) {
+                    match Recognizers::new(l, &language, &screen) {
                         Ok(mut r) => {
                             r.push(&waiting);
                             recognizers = Some(r);

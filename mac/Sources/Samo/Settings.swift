@@ -23,6 +23,12 @@ struct Settings: Codable, Equatable {
     var spokenCommands = true
     /// Let the language model that comes with macOS repair grammar and false starts.
     var polish = false
+    /// Listen for the names that are in the window in front.
+    var screenNames = true
+    /// Remember names the user corrects in a dictation.
+    var learnCorrections = true
+    /// Leave out the last full stop in chat apps.
+    var casualChat = true
     var vocabulary: [String] = []
     var replacements: [Replacement] = []
     /// Days to keep the text of dictations. 0: not at all.
@@ -50,10 +56,24 @@ struct Settings: Codable, Equatable {
         removeFillers = read(.removeFillers, d.removeFillers)
         spokenCommands = read(.spokenCommands, (try? old.decode(Bool.self, forKey: .spokenLineBreaks)) ?? d.spokenCommands)
         polish = read(.polish, d.polish)
+        screenNames = read(.screenNames, d.screenNames)
+        learnCorrections = read(.learnCorrections, d.learnCorrections)
+        casualChat = read(.casualChat, d.casualChat)
         vocabulary = read(.vocabulary, Self.words(in: (try? old.decode(String.self, forKey: .vocabulary)) ?? ""))
         replacements = read(.replacements, d.replacements)
         historyDays = read(.historyDays, d.historyDays)
         setupDone = read(.setupDone, d.setupDone)
+    }
+
+    /// Remembers that `to` is the right spelling. `always`: also write it wherever `from` is heard.
+    mutating func learn(_ to: String, insteadOf from: String, always: Bool) {
+        func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
+        // the last correction counts, so nothing may lead back to the old spelling
+        vocabulary.removeAll { same($0, from) || same($0, to) }
+        vocabulary.insert(to, at: 0)
+        for i in replacements.indices where same(replacements[i].to, from) { replacements[i].to = to }
+        replacements.removeAll { same($0.from, from) || (same($0.from, to) && !same($0.to, to)) }
+        if always { replacements.append(Replacement(from: from, to: to)) }
     }
 
     /// As version 0.1.0 of 27 December 2026 first saved them: `vocabulary` was one text with commas or line breaks.

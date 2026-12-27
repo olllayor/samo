@@ -57,7 +57,11 @@ fn result(rx: &Receiver<Event>, want: u64) -> (String, String, usize) {
 }
 
 fn jfk() -> Vec<f32> {
-    let b = std::fs::read(root().join("testdata/jfk.wav")).unwrap();
+    wav("jfk")
+}
+
+fn wav(name: &str) -> Vec<f32> {
+    let b = std::fs::read(root().join(format!("testdata/{name}.wav"))).unwrap();
     let data = b.windows(4).position(|w| w == b"data").unwrap() + 8;
     b[data..].as_chunks::<2>().0.iter().map(|x| i16::from_le_bytes(*x) as f32 / 32768.0).collect()
 }
@@ -153,6 +157,32 @@ fn a_long_dictation_does_not_make_the_wait_longer() {
             Event::Partial { .. } => {}
             other => panic!("{other:?}"),
         }
+    }
+}
+
+#[test]
+fn spells_names_as_the_screen_does_in_that_dictation_only() {
+    let screen = "Nilufar Karimova\nThe invoice from Kapitalbank is overdue.\nReply Forward Share";
+    for languages in [&["en"][..], &["en", "ru"]] {
+        let (e, rx) = ready(config(languages));
+        say(&e, 1, &wav("names"), Duration::ZERO);
+        assert!(!result(&rx, 1).0.contains("Nilufar"));
+        e.start(2);
+        e.push(&wav("names")[..16_000]);
+        e.screen(1, "Nilufra".into()); // late, from the one before
+        e.screen(2, screen.into());
+        e.push(&wav("names")[16_000..]);
+        e.finish();
+        let (text, ..) = result(&rx, 2);
+        assert!(text.starts_with("Please ask Nilufar about the invoice"), "{text}");
+        say(&e, 3, &wav("names"), Duration::ZERO);
+        assert!(!result(&rx, 3).0.contains("Nilufar"));
+        // names that are not said change nothing
+        e.start(4);
+        e.screen(4, screen.into());
+        e.push(&jfk());
+        e.finish();
+        assert_eq!(result(&rx, 4).0, JFK);
     }
 }
 

@@ -89,6 +89,7 @@ final class SpeechEngine {
 
     func start(id: UInt64) { samo_engine_start(engine, id) }
     func push(_ samples: UnsafeBufferPointer<Float>) { samo_engine_push(engine, samples.baseAddress, samples.count) }
+    func screen(id: UInt64, text: String) { samo_engine_screen(engine, id, text) }
     func finish() { samo_engine_finish(engine) }
     func cancel() { samo_engine_cancel(engine) }
 

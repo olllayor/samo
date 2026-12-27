@@ -3,7 +3,9 @@
 //!
 //! These are plain rules, so the same speech always gives the same text and nothing is invented.
 
-use serde::Deserialize;
+use std::ops::Range;
+
+use serde::{Deserialize, Serialize};
 use tinyasr::Word;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -269,6 +271,141 @@ pub fn faithful(said: &str, polished: &str) -> bool {
     !invented && new <= b.len() / 12 && shared(&b, &a) >= 0.7 && shared(&a, &b) >= 0.6 && b.len() <= a.len() + 3 && negations(&a) == negations(&b)
 }
 
+/// A word the user changed in dictated text.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Correction {
+    pub from: String,
+    pub to: String,
+    /// Written with a capital that its place in the sentence does not explain.
+    pub name: bool,
+}
+
+/// More changed words in a row than this is rewriting, not a correction.
+const MAX_CHANGED: usize = 3;
+
+/// A word without the punctuation around it and without a possessive ending.
+fn bare(word: &str) -> &str {
+    let w = word.trim_matches(|c: char| !c.is_alphanumeric());
+    w.strip_suffix("'s").or_else(|| w.strip_suffix("’s")).unwrap_or(w)
+}
+
+fn distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diagonal = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.iter().enumerate() {
+            let best = (diagonal + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            diagonal = std::mem::replace(&mut row[j + 1], best);
+        }
+    }
+    row[b.len()]
+}
+
+/// How far apart two spellings are, from 0 (only spaces and capitals differ) to 1. None: not the same thing misheard.
+fn misheard(from: &[&str], to: &[&str]) -> Option<f32> {
+    let letters = |w: &[&str]| -> Vec<char> {
+        w.iter().flat_map(|w| w.chars()).filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let digits = |w: &[char]| w.iter().filter(|c| c.is_numeric()).copied().collect::<String>();
+    let (a, b) = (letters(from), letters(to));
+    if a.len() < 3 || b.len() < 3 || digits(&a) != digits(&b) {
+        return None;
+    }
+    let far = distance(&a, &b) as f32 / a.len().max(b.len()) as f32;
+    (far <= 0.45).then_some(far)
+}
+
+/// The parts of `a` and `b` that differ, by their longest common subsequence.
+fn changes(a: &[&str], b: &[&str]) -> Vec<(Range<usize>, Range<usize>)> {
+    let width = b.len() + 1;
+    let mut common = vec![0u32; (a.len() + 1) * width]; // of a[i..] and b[j..]
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            common[i * width + j] = if a[i] == b[j] {
+                common[(i + 1) * width + j + 1] + 1
+            } else {
+                common[(i + 1) * width + j].max(common[i * width + j + 1])
+            };
+        }
+    }
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        let (from, to) = (i, j);
+        while (i < a.len() || j < b.len()) && !(i < a.len() && j < b.len() && a[i] == b[j]) {
+            if j == b.len() || (i < a.len() && common[(i + 1) * width + j] >= common[i * width + j + 1]) {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        if (from, to) != (i, j) {
+            out.push((from..i, to..j));
+        }
+        while i < a.len() && j < b.len() && a[i] == b[j] {
+            (i, j) = (i + 1, j + 1);
+        }
+    }
+    out
+}
+
+/// What the user corrected in a dictation: `old` is the whole text of the field right after `dictated` went into it, `new`
+/// is that text now. Only words replaced by similar ones count. Text written or changed around the dictation does not.
+///
+/// None: the dictation is not in the field (any more), as after a message is sent.
+pub fn corrections(old: &str, new: &str, dictated: &str) -> Option<Vec<Correction>> {
+    let dictated = dictated.trim();
+    if dictated.is_empty() {
+        return None;
+    }
+    let start = old.rfind(dictated)?;
+    let first = old[..start].split_whitespace().count();
+    let a: Vec<&str> = old.split_whitespace().map(bare).collect();
+    let raw: Vec<&str> = new.split_whitespace().collect();
+    let b: Vec<&str> = raw.iter().copied().map(bare).collect();
+    let mine = first..(first + dictated.split_whitespace().count()).min(a.len());
+
+    let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let end = a[same..].iter().rev().zip(b[same..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a_mid, b_mid) = (&a[same..a.len() - end], &b[same..b.len() - end]);
+    if a_mid.len().saturating_mul(b_mid.len()) > 1_000_000 {
+        return Some(vec![]); // a different text altogether, not worth the time
+    }
+    let mut out = Vec::new();
+    let mut lost = 0; // words of the dictation that are gone or changed
+    for (x, y) in changes(a_mid, b_mid) {
+        let (x, y) = (x.start + same..x.end + same, y.start + same..y.end + same);
+        lost += x.clone().filter(|i| mine.contains(i)).count();
+        if x.is_empty() || y.is_empty() || x.len() > MAX_CHANGED || y.len() > MAX_CHANGED || x.start < mine.start || x.end > mine.end {
+            continue;
+        }
+        let pairs: Vec<_> = x.clone().zip(y.clone()).map(|(i, j)| (i..i + 1, j..j + 1)).collect();
+        let found = if x.len() == y.len() && pairs.iter().all(|(i, j)| misheard(&a[i.clone()], &b[j.clone()]).is_some()) {
+            pairs // several words, each corrected
+        } else {
+            // "the Nilufer" to "Nilufar", "sam arkand" to "Samarkand": the closest part, and of equals the longest
+            let parts = |r: Range<usize>| r.clone().flat_map(move |s| (s + 1..=r.end).map(move |e| s..e));
+            let mut best: Option<(f32, _)> = None;
+            for i in parts(x.clone()) {
+                for j in parts(y.clone()) {
+                    if let Some(far) = misheard(&a[i.clone()], &b[j.clone()])
+                        && best.as_ref().is_none_or(|(least, _)| far < *least)
+                    {
+                        best = Some((far, (i.clone(), j)));
+                    }
+                }
+            }
+            best.into_iter().map(|(_, pair)| pair).collect()
+        };
+        out.extend(found.into_iter().map(|(i, j)| Correction {
+            from: a[i].join(" "),
+            to: b[j.clone()].join(" "),
+            name: b[j.start].starts_with(char::is_uppercase) && j.start > 0 && !ends_sentence(raw[j.start - 1]),
+        }));
+    }
+    if out.is_empty() && lost >= mine.len() { None } else { Some(out) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +492,59 @@ mod tests {
         assert_eq!(fit("你好。", "我说", "", "zh-Hans"), "你好。");
         assert_eq!(fit("Привет.", "Да.", "", "ru"), " Привет.");
         assert_eq!(fit("Wait...", "", " and", "en"), "Wait...");
+    }
+
+    fn fixed(old: &str, new: &str, dictated: &str) -> Option<Vec<(String, String, bool)>> {
+        corrections(old, new, dictated).map(|c| c.into_iter().map(|c| (c.from, c.to, c.name)).collect())
+    }
+
+    fn pair(from: &str, to: &str, name: bool) -> (String, String, bool) {
+        (from.into(), to.into(), name)
+    }
+
+    #[test]
+    fn learns_words_corrected_in_a_dictation() {
+        let said = "Ask Nilufer's team about sam arkand.";
+        let old = format!("Hi! {said}");
+        assert_eq!(fixed(&old, "Hi! Ask Nilufar's team about Samarkand. Thanks", said), Some(vec![
+            pair("Nilufer", "Nilufar", true),
+            pair("sam arkand", "Samarkand", true),
+        ]));
+        // two in a row, and one with a word deleted next to it
+        assert_eq!(fixed("Nilufer Karimof came", "Nilufar Karimov came", "Nilufer Karimof came"), Some(vec![
+            pair("Nilufer", "Nilufar", false),
+            pair("Karimof", "Karimov", true),
+        ]));
+        assert_eq!(fixed("ask the Nilufer now", "ask Nilufar now", "ask the Nilufer now"), Some(vec![pair("Nilufer", "Nilufar", true)]));
+        // only the capitals, and the only word there is
+        assert_eq!(fixed("on github now", "on GitHub now", "on github now"), Some(vec![pair("github", "GitHub", true)]));
+        assert_eq!(fixed("Nilufer", "Nilufar", "Nilufer"), Some(vec![pair("Nilufer", "Nilufar", false)]));
+        assert_eq!(fixed("Спроси Нилуфер завтра", "Спроси Нилуфар завтра", "Спроси Нилуфер завтра"), Some(vec![pair("Нилуфер", "Нилуфар", true)]));
+    }
+
+    #[test]
+    fn does_not_learn_from_other_edits() {
+        let said = "We meet on Monday at five.";
+        let nothing = Some(vec![]);
+        assert_eq!(fixed(said, said, said), nothing);
+        assert_eq!(fixed(said, "We meet on Monday at five, and bring the slides.", said), nothing);
+        assert_eq!(fixed(said, "We meet on Thursday at five.", said), nothing); // another day, not a misheard one
+        assert_eq!(fixed(said, "We could all just see each other on Monday at five.", said), nothing);
+        assert_eq!(fixed("Room 512 is free", "Room 513 is free", "Room 512 is free"), nothing);
+        // what was there before is not samo's
+        let old = format!("Dear Jon, {said}");
+        assert_eq!(fixed(&old, &format!("Dear John, {said}"), said), nothing);
+    }
+
+    #[test]
+    fn notices_that_the_dictation_is_gone() {
+        let said = "See you there.";
+        assert_eq!(fixed(said, "", said), None);
+        assert_eq!(fixed(said, "Write a message", said), None);
+        assert_eq!(fixed("something else", "something else", said), None);
+        assert_eq!(fixed(said, said, " "), None);
+        let long = "word ".repeat(3000);
+        assert_eq!(fixed(&long, &"other ".repeat(3000), &long), Some(vec![])); // and quickly
     }
 
     #[test]

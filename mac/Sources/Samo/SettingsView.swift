@@ -71,10 +71,20 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(Polisher.availability != .ready && !settings.value.polish)
+                Toggle("Leave out the last full stop in chat apps", isOn: $settings.value.casualChat)
             } header: {
                 Text("Writing")
             } footer: {
                 Footnote("The first two are for English. To change text you already have, select it, hold Shift and the key, and say how.")
+            }
+
+            Section {
+                Toggle("Listen for names in the window in front", isOn: $settings.value.screenNames)
+                Toggle("Learn names when I correct them", isOn: $settings.value.learnCorrections)
+            } header: {
+                Text("Names")
+            } footer: {
+                Footnote("Both happen on this Mac. What is in the window is used for one dictation and never saved. Learned names are under Words, where you can remove them.")
             }
 
             Section {

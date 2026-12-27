@@ -16,10 +16,21 @@ This needs macOS 14 or later, Rust 1.88 or later (`rustup`) and Xcode's Swift to
 | --- | --- |
 | Hold Right Option (⌥), speak, let go | Write what you say |
 | Tap it twice | Keep listening hands-free, one more tap ends it |
+| Correct a name samo got wrong | samo learns it, with an Undo for four seconds |
 | Escape | Cancel, with an Undo for four seconds |
 | ⌃⌘V | Paste the last dictation again |
 | Select text, hold Shift and the key, say how to change it | Edit by voice (needs Apple Intelligence) |
 | Say "new line", "new paragraph", "scratch that" | Break the line, take back the last sentence (English) |
+
+### Names
+
+While you begin to speak, samo reads the text in the window in front and listens for the names in it. So a reply to Nilufar spells Nilufar right. The text is used for that one dictation, stays on the Mac and is not saved.
+
+When you correct a word in a dictation, samo compares it with what it had written. It learns the new word if it sounds similar and is not in the dictionaries of macOS, so names are learned and "their" for "there" is not. Learned names are on the Words page, where you can remove them. For two minutes or until your next dictation, samo looks at that one text field to notice this.
+
+Both need an app that tells macOS what is in its window. Most Mac apps do. Some built on web technology do not, and there samo simply writes what it hears. In Settings you can switch off each of them.
+
+In chat apps (Messages, Slack, Telegram, WhatsApp, Discord, Signal, Teams, Messenger) samo leaves out the last full stop.
 
 ## Make an installer
 
@@ -51,7 +62,7 @@ Two recognizers hear the same audio. The live one is quick and feeds the preview
 | `core/` | Speech core: engine thread, language choice, text cleanup, model catalog, C API |
 | `cli/` | `samo transcribe file.wav`, the same core on a file |
 | `mac/` | The menu bar app: key, microphone, panel, pasting, history, settings |
-| `vendor/tinyasr/` | The recognizer, unmodified |
+| `vendor/tinyasr/` | The recognizer, with one method added ([details](vendor/tinyasr/VENDORED.md)) |
 
 ## Work on it
 
@@ -71,4 +82,4 @@ cargo run --release -p samo-cli -- transcribe testdata/jfk.wav --lang en
 
 GPL-3.0-or-later, because tinyasr and its models are. If you give samo to someone, they are entitled to its source.
 
-`testdata/jfk.wav` is from John F. Kennedy's 1961 inaugural address, in the public domain.
+`testdata/jfk.wav` is from John F. Kennedy's 1961 inaugural address, in the public domain. `testdata/names.wav` is a synthetic voice (`flite -voice rms`).

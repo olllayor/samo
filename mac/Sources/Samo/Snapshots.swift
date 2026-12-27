@@ -10,7 +10,7 @@ enum Snapshots {
             let look = dark ? "dark" : "light"
             for page in MainView.Page.allCases {
                 // tall enough for all the settings
-                let height: CGFloat = page == .settings ? 980 : 620
+                let height: CGFloat = page == .settings ? 1180 : 620
                 save(main(page), height: height, dark: dark, to: folder, "\(page.rawValue.lowercased())-\(look)")
             }
             save(setup(ready: false), dark: dark, to: folder, "setup-\(look)")
@@ -87,6 +87,7 @@ enum Snapshots {
             ("finishing", { model(.finishing, text: "Can we move the design review to Thursday?") }),
             ("edit", { model(.recording, edit: true) }),
             ("cancelled", { model(.message("Cancelled", action: "Undo")) }),
+            ("learned", { model(.message("Learned “Nilufar”", action: "Undo")) }),
             ("message", { model(.message("A password field is active. Copied instead.", action: nil)) }),
         ]
     }
