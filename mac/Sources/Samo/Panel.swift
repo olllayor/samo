@@ -66,6 +66,12 @@ final class PanelController {
 
     static let size = NSSize(width: 520, height: 150)
 
+    /// Makes the panel ahead of its first use. Call it while samo is a menu bar app only: macOS ties a window made by an
+    /// app with a Dock icon to that app's own spaces.
+    func prepare() {
+        if window == nil { window = makeWindow() }
+    }
+
     func showRecording(edit: Bool) {
         model.reset(edit: edit)
         show(.recording, move: true) // a message may still be up on another screen
@@ -126,9 +132,13 @@ final class PanelController {
     private func makeWindow() -> NSPanel {
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: Self.size),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Over full screen apps too. Lower levels stay behind them, and without canJoinAllApplications the panel is kept
+        // out of the space of another app: https://developer.apple.com/forums/thread/826308
+        panel.level = .screenSaver
+        panel.collectionBehavior = [
+            .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
+        ]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false // the view draws its own, which follows its shape
