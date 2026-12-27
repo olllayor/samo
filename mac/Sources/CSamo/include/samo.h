@@ -4,6 +4,7 @@
 #ifndef SAMO_H
 #define SAMO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -12,7 +13,9 @@ typedef struct samo_engine samo_engine;
 /* Called on the engine's own thread with one event as JSON, valid during the call:
  *   {"type":"ready","languages":["en"]}
  *   {"type":"missing","packs":["vad","en-ru-uk"]}      install these, then configure again
- *   {"type":"partial","id":1,"text":"..."}             the whole preview, replaces the previous one
+ *   {"type":"language","id":1,"language":"en"}         with several languages: the one this dictation is in
+ *   {"type":"partial","id":1,"text":"...","unsure":5}  the whole preview, replaces the previous one; its last
+ *                                                      `unsure` characters (Unicode scalars) may still change
  *   {"type":"final","id":1,"text":"...","language":"en","audio_seconds":4.2,"wait_ms":80}
  *   {"type":"error","id":1,"message":"..."}            id 0: not about a dictation */
 typedef void (*samo_callback)(void *ctx, const char *json);
@@ -35,6 +38,11 @@ void samo_engine_cancel(const samo_engine *e);
 char *samo_catalog(void);
 /* Checks a downloaded file and unpacks it into models_dir. NULL, or what went wrong. */
 char *samo_install_pack(const char *download, const char *pack_id, const char *models_dir);
+
+/* Joins a dictation to the text around the cursor (spaces, capital, full stop). before / after: what is there, or "". */
+char *samo_fit(const char *text, const char *before, const char *after, const char *language);
+/* Whether a language model's polished version still says what was said. */
+bool samo_is_faithful(const char *said, const char *polished);
 
 void samo_string_free(char *s);
 

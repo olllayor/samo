@@ -6,29 +6,72 @@ struct Replacement: Codable, Equatable, Identifiable {
     var to = ""
 }
 
+enum PanelPlace: String, Codable, CaseIterable, Identifiable {
+    case bottom, top
+    var id: String { rawValue }
+}
+
 struct Settings: Codable, Equatable {
     var languages = ["en"]
     var key = HotKey.rightOption
+    /// Unique id of the input device. Nil: choose automatically.
+    var microphone: String?
     var preview = true
+    var sounds = true
+    var place = PanelPlace.bottom
     var removeFillers = true
-    var spokenLineBreaks = true
-    var vocabulary = ""
+    var spokenCommands = true
+    /// Let the language model that comes with macOS repair grammar and false starts.
+    var polish = false
+    var vocabulary: [String] = []
     var replacements: [Replacement] = []
+    /// Days to keep the text of dictations. 0: not at all.
+    var historyDays = 30
+    var setupDone = false
 
-    var vocabularyList: [String] {
-        vocabulary.split(whereSeparator: { $0 == "," || $0.isNewline })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+    init() {}
+
+    /// A setting that is missing or unreadable gets its default, so an update never loses the others.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = try decoder.container(keyedBy: OldKeys.self)
+        let d = Settings()
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        languages = read(.languages, d.languages)
+        if languages.isEmpty { languages = d.languages }
+        key = read(.key, d.key)
+        microphone = read(.microphone, "")
+        if microphone == "" { microphone = nil }
+        preview = read(.preview, d.preview)
+        sounds = read(.sounds, d.sounds)
+        place = read(.place, d.place)
+        removeFillers = read(.removeFillers, d.removeFillers)
+        spokenCommands = read(.spokenCommands, (try? old.decode(Bool.self, forKey: .spokenLineBreaks)) ?? d.spokenCommands)
+        polish = read(.polish, d.polish)
+        vocabulary = read(.vocabulary, Self.words(in: (try? old.decode(String.self, forKey: .vocabulary)) ?? ""))
+        replacements = read(.replacements, d.replacements)
+        historyDays = read(.historyDays, d.historyDays)
+        setupDone = read(.setupDone, d.setupDone)
+    }
+
+    /// As version 0.1.0 of 27 December 2026 first saved them: `vocabulary` was one text with commas or line breaks.
+    private enum OldKeys: String, CodingKey { case spokenLineBreaks, vocabulary }
+
+    private static func words(in text: String) -> [String] {
+        text.split { $0 == "," || $0.isNewline }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }
 
 /// Saved in the user defaults on every change.
 final class SettingsStore: ObservableObject {
     private static let key = "settings"
+    private let save: Bool
 
     @Published var value: Settings {
         didSet {
-            guard value != oldValue, let data = try? JSONEncoder().encode(value) else { return }
+            guard save, value != oldValue, let data = try? JSONEncoder().encode(value) else { return }
             UserDefaults.standard.set(data, forKey: Self.key)
         }
     }
@@ -36,5 +79,12 @@ final class SettingsStore: ObservableObject {
     init() {
         let data = UserDefaults.standard.data(forKey: Self.key)
         value = data.flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        save = true
+    }
+
+    /// For snapshots: a value that is never saved.
+    init(fixed: Settings) {
+        value = fixed
+        save = false
     }
 }

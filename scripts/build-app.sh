@@ -18,10 +18,16 @@ swift build --package-path mac -c release -Xlinker "-L$PWD/target/release"
 
 app=dist/samo.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp mac/.build/release/Samo "$app/Contents/MacOS/Samo"
-codesign --force --options runtime --entitlements mac/samo.entitlements --sign "${SAMO_SIGN_IDENTITY:--}" "$app"
+cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+iconutil --convert icns --output "$app/Contents/Resources/samo.icns" mac/icon/samo.iconset
+plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD)" "$app/Contents/Info.plist"
+sign=(--sign -)
+# Apple only notarizes signatures with a timestamp
+if [ -n "${SAMO_SIGN_IDENTITY:-}" ]; then sign=(--timestamp --sign "$SAMO_SIGN_IDENTITY"); fi
+codesign --force --options runtime --entitlements mac/samo.entitlements "${sign[@]}" "$app"
 echo "built $app"
 for arg in "$@"; do
   if [ "$arg" = --run ]; then open "$app"; fi

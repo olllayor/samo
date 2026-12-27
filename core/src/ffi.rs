@@ -126,6 +126,29 @@ pub unsafe extern "C" fn samo_install_pack(
 }
 
 /// # Safety
+/// The arguments are NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_fit(
+    text: *const c_char,
+    before: *const c_char,
+    after: *const c_char,
+    language: *const c_char,
+) -> *mut c_char {
+    let or_empty = |p| unsafe { string(p) }.unwrap_or_default();
+    give(crate::text::fit(&or_empty(text), &or_empty(before), &or_empty(after), &or_empty(language)))
+}
+
+/// # Safety
+/// The arguments are NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_is_faithful(said: *const c_char, polished: *const c_char) -> bool {
+    match unsafe { (string(said), string(polished)) } {
+        (Some(said), Some(polished)) => crate::text::faithful(&said, &polished),
+        _ => false,
+    }
+}
+
+/// # Safety
 /// `s` is NULL or a string returned by this API, not used afterwards.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn samo_string_free(s: *mut c_char) {

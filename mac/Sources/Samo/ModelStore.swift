@@ -43,7 +43,7 @@ final class ModelStore: ObservableObject {
         let total = Double(max(packs.reduce(0) { $0 + $1.bytes }, 1))
         progress = 0
         problem = nil
-        task = Task { @MainActor [directory] in
+        task = Task { @MainActor [self, directory] in
             var finished = 0.0
             do {
                 for pack in packs {
