@@ -28,7 +28,7 @@ struct FieldContext {
         return context
     }
 
-    private static func focusedElement() -> AXUIElement? {
+    static func focusedElement() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.15)
         var value: CFTypeRef?

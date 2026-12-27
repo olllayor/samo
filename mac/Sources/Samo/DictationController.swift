@@ -13,6 +13,7 @@ final class DictationController: ObservableObject {
         let edit: Bool
         let started: TimeInterval
         let app: String?
+        let chat: Bool
         var released: TimeInterval?
         var context: Task<FieldContext, Never>?
         /// Set when the user cancelled; the text is then only kept for "Undo".
@@ -26,7 +27,16 @@ final class DictationController: ObservableObject {
         let text: String
         let app: String?
         let time: TimeInterval
+        /// The full stop at the end was left out. It is needed after all when another sentence follows.
+        let open: Bool
     }
+
+    /// Where people leave out the last full stop.
+    private static let chatApps: Set = [
+        "com.apple.MobileSMS", "com.tinyspeck.slackmacgap", "ru.keepcoder.Telegram", "com.tdesktop.Telegram",
+        "net.whatsapp.WhatsApp", "com.hnc.Discord", "org.whispersystems.signal-desktop", "com.microsoft.teams2",
+        "com.facebook.archon",
+    ]
 
     let models = ModelStore()
     let history: HistoryStore
@@ -44,6 +54,7 @@ final class DictationController: ObservableObject {
     private let hotKey = HotKeyMonitor()
     private let sounds = Sounds()
     private let panel = PanelController()
+    private let watcher = CorrectionWatcher()
     private var engine: SpeechEngine!
     private var lastID: UInt64 = 0
     private var take: Take?
@@ -95,6 +106,8 @@ final class DictationController: ObservableObject {
             self?.hotKey.reset()
             self?.cancel(byUser: true)
         }
+        watcher.lastInput = { [weak self] in self?.hotKey.lastInput ?? 0 }
+        watcher.onCorrections = { [weak self] in self?.learn($0, language: $1) }
         refreshPermissions()
         // macOS does not say when the user changes these in System Settings
         permissionTimer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refreshPermissions() }
@@ -174,11 +187,13 @@ final class DictationController: ObservableObject {
             panel.show(message: "Editing by voice: \(reason)")
             return
         }
+        watcher.finish()
         lastID += 1
         let id = lastID
+        let front = NSWorkspace.shared.frontmostApplication
         var new = Take(
             id: id, edit: edit, started: ProcessInfo.processInfo.systemUptime,
-            app: NSWorkspace.shared.frontmostApplication?.localizedName)
+            app: front?.localizedName, chat: Self.chatApps.contains(front?.bundleIdentifier ?? ""))
         // the selection has to be read before anything else can change it
         if edit { new.context = Task.detached(priority: .userInitiated) { FieldContext.read() } }
         take = new
@@ -187,9 +202,14 @@ final class DictationController: ObservableObject {
         if edit || settings.value.polish { DispatchQueue.global().async { Polisher.warmUp() } }
 
         let engine = engine!
+        let readsScreen = settings.value.screenNames && !edit
         recorder.start(
             microphone: settings.value.microphone,
-            before: { engine.start(id: id) },
+            before: {
+                engine.start(id: id)
+                // while the user begins to speak, so it costs no time
+                if readsScreen { Task.detached(priority: .userInitiated) { engine.screen(id: id, text: Screen.read()) } }
+            },
             callbacks: .init(
                 onLive: { [weak self] in DispatchQueue.main.async { self?.microphoneIsLive(id) } },
                 onAudio: { [weak self] samples, levels in
@@ -299,7 +319,9 @@ final class DictationController: ObservableObject {
         let polish = settings.value.polish
         Task { @MainActor in
             let field = continued(await context.value, app: done.app)
-            let text: String
+            var text: String
+            var open = false
+            var dot = "" // the one left out before
             if done.edit {
                 guard !field.selection.isEmpty else {
                     fail(done.id, "Select some text first, then say how to change it")
@@ -313,11 +335,17 @@ final class DictationController: ObservableObject {
             } else {
                 let good = polish ? await Polisher.polish(result.text) : result.text
                 text = field.fit(good, language: result.language)
+                if follows(done.app)?.open == true { dot = "." }
+                if done.chat, settings.value.casualChat, text.hasSuffix("."), !text.hasSuffix("..") {
+                    text.removeLast()
+                    open = true
+                }
             }
             guard take?.id == done.id else { return } // cancelled, or a new one began meanwhile
             take = nil
             phase = .idle
-            put(text, app: done.app)
+            let inserted = put(dot + text, app: done.app, open: open)
+            if inserted, !done.edit, settings.value.learnCorrections { watcher.watch(text, language: result.language) }
             let now = ProcessInfo.processInfo.systemUptime
             history.add(.init(
                 text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: result.language,
@@ -327,19 +355,50 @@ final class DictationController: ObservableObject {
 
     /// `field`, and when the app didn't say what is before the cursor, the last dictation, if the cursor is still behind it.
     private func continued(_ field: FieldContext, app: String?) -> FieldContext {
-        guard field.before.isEmpty, let landing, landing.app == app, landing.time > hotKey.lastInput else { return field }
+        guard let landing = follows(app), field.before.isEmpty || landing.open else { return field }
         var field = field
-        field.before = String(landing.text.suffix(60))
+        field.before = landing.text.suffix(60) + (landing.open ? "." : "")
         return field
     }
 
-    private func put(_ text: String, app: String?) {
+    /// The last dictation, if the cursor is still behind it.
+    private func follows(_ app: String?) -> Landing? {
+        guard let landing, landing.app == app, landing.time > hotKey.lastInput else { return nil }
+        return landing
+    }
+
+    /// Whether the text went into the app.
+    @discardableResult
+    private func put(_ text: String, app: String?, open: Bool = false) -> Bool {
         switch Inserter.insert(text) {
         case .inserted:
-            landing = Landing(text: text, app: app, time: ProcessInfo.processInfo.systemUptime)
+            landing = Landing(text: text, app: app, time: ProcessInfo.processInfo.systemUptime, open: open)
             panel.hide()
+            return true
         case .copied(let reason):
             panel.show(message: reason)
+            return false
+        }
+    }
+
+    // MARK: Learning
+
+    private func learn(_ corrections: [Correction], language: String) {
+        let old = settings.value
+        var new = old
+        var learned: [String] = []
+        for c in corrections {
+            guard let always = Spelling.judge(c, language: language, languages: old.languages) else { continue }
+            new.learn(c.to, insteadOf: c.from, always: always)
+            learned.append("“\(c.to)”")
+        }
+        guard new != old else { return }
+        settings.value = new
+        guard phase == .idle else { return } // the panel is busy with the next dictation
+        panel.show(message: "Learned \(learned.joined(separator: ", "))", action: "Undo", seconds: 4) { [weak self] in
+            guard let self, settings.value.vocabulary == new.vocabulary, settings.value.replacements == new.replacements else { return }
+            settings.value.vocabulary = old.vocabulary
+            settings.value.replacements = old.replacements
         }
     }
 
@@ -353,7 +412,8 @@ final class DictationController: ObservableObject {
         Task { @MainActor in
             let field = continued(await Task.detached(priority: .userInitiated) { FieldContext.read() }.value, app: app)
             guard phase == .idle else { return } // a dictation began meanwhile
-            put(field.fit(last.text, language: last.language), app: app)
+            let dot = follows(app)?.open == true ? "." : ""
+            put(dot + field.fit(last.text, language: last.language), app: app)
         }
     }
 }

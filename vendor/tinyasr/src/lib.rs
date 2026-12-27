@@ -231,6 +231,12 @@ impl Models {
         self.asr.langs.iter().map(|l| l.code.as_str()).collect()
     }
 
+    /// samo: the names and rare words of `text` for `set_context_phrases`, best first. The choice is the one that
+    /// [`Transcription::set_context`] makes.
+    pub fn rare_words(&self, lang: &str, text: &str, max: usize) -> Vec<String> {
+        self.one_lang(lang).map_or_else(|_| Vec::new(), |lang| self.asr.rare_words(lang, text, max))
+    }
+
     /// See [`one_lang`].
     fn one_lang(&self, lang: &str) -> Result<usize, String> {
         one_lang(&self.langs(), lang)

@@ -2127,6 +2127,11 @@ impl Model {
         crate::context::ContextGraph::from_sources(&self.pieces, ids, sources, score)
     }
 
+    /// samo: the rare words that [`Self::build_context`] would choose from `text`, best first.
+    pub(crate) fn rare_words(&self, lang: usize, text: &str, max: usize) -> Vec<String> {
+        self.joiner.out.get(lang).map_or_else(Vec::new, |(_, ids)| crate::context::extract_phrases(&self.pieces, ids, &[(text, 1.0)], max))
+    }
+
     /// Build a per-language context biasing graph from explicit hotword phrases.
     pub fn build_context_phrases(&self, lang: usize, phrases: &[&str], score: f32) -> Option<crate::context::ContextGraph> {
         let (_, ids) = self.joiner.out.get(lang)?;

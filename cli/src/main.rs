@@ -8,7 +8,7 @@ use std::sync::mpsc::channel;
 use samo_core::{Config, Engine, Event, catalog};
 
 const USAGE: &str = "usage:
-  samo transcribe FILE.wav [--lang en,ru] [--models DIR] [--vocab A,B] [--realtime]   (WAV: 16 kHz, 16-bit, mono)
+  samo transcribe FILE.wav [--lang en,ru] [--models DIR] [--vocab A,B] [--screen TEXT] [--realtime]   (WAV: 16 kHz, 16-bit, mono)
   samo packs LANG...";
 
 fn main() -> ExitCode {
@@ -37,7 +37,7 @@ fn packs(languages: &[String]) -> Result<(), String> {
 fn transcribe(args: &[String]) -> Result<(), String> {
     let list = |s: &str| s.split(',').map(str::to_string).collect::<Vec<_>>();
     let mut config = Config { models_dir: PathBuf::from("models"), ..Default::default() };
-    let (mut file, mut realtime) = (None, false);
+    let (mut file, mut screen, mut realtime) = (None, None, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = || it.next().ok_or(format!("{a} needs a value"));
@@ -45,6 +45,7 @@ fn transcribe(args: &[String]) -> Result<(), String> {
             "--lang" => config.languages = list(value()?),
             "--models" => config.models_dir = value()?.into(),
             "--vocab" => config.vocabulary = list(value()?),
+            "--screen" => screen = Some(value()?.clone()),
             "--realtime" => realtime = true,
             _ if file.is_none() && !a.starts_with("--") => file = Some(a.clone()),
             _ => return Err(USAGE.into()),
@@ -69,6 +70,9 @@ fn transcribe(args: &[String]) -> Result<(), String> {
         }
     }
     engine.start(1);
+    if let Some(text) = screen {
+        engine.screen(1, text);
+    }
     for chunk in pcm.chunks(1600) {
         engine.push(chunk);
         if realtime {

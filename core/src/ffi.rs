@@ -86,6 +86,15 @@ pub unsafe extern "C" fn samo_engine_push(e: *const Engine, pcm: *const f32, n: 
 }
 
 /// # Safety
+/// `e` is NULL or a live engine; `text` is a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_engine_screen(e: *const Engine, id: u64, text: *const c_char) {
+    if let (Some(e), Some(text)) = (unsafe { e.as_ref() }, unsafe { string(text) }) {
+        e.screen(id, text);
+    }
+}
+
+/// # Safety
 /// `e` is NULL or a live engine.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn samo_engine_finish(e: *const Engine) {
@@ -136,6 +145,17 @@ pub unsafe extern "C" fn samo_fit(
 ) -> *mut c_char {
     let or_empty = |p| unsafe { string(p) }.unwrap_or_default();
     give(crate::text::fit(&or_empty(text), &or_empty(before), &or_empty(after), &or_empty(language)))
+}
+
+/// # Safety
+/// The arguments are NUL-terminated strings. Returns NULL or JSON to free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_corrections(old: *const c_char, new: *const c_char, dictated: *const c_char) -> *mut c_char {
+    let (Some(old), Some(new), Some(dictated)) = (unsafe { (string(old), string(new), string(dictated)) }) else {
+        return std::ptr::null_mut();
+    };
+    let found = crate::text::corrections(&old, &new, &dictated).and_then(|c| serde_json::to_string(&c).ok());
+    found.map_or(std::ptr::null_mut(), give)
 }
 
 /// # Safety

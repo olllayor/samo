@@ -31,6 +31,8 @@ char *samo_engine_configure(const samo_engine *e, const char *json);
 /* These return at once. pcm: mono, 16 kHz, [-1, 1]. id comes back in the events. */
 void samo_engine_start(const samo_engine *e, uint64_t id);
 void samo_engine_push(const samo_engine *e, const float *pcm, size_t n);
+/* What is on the screen during dictation id, nearest to the cursor first. Its names are listened for. */
+void samo_engine_screen(const samo_engine *e, uint64_t id, const char *text);
 void samo_engine_finish(const samo_engine *e);
 void samo_engine_cancel(const samo_engine *e);
 
@@ -41,6 +43,10 @@ char *samo_install_pack(const char *download, const char *pack_id, const char *m
 
 /* Joins a dictation to the text around the cursor (spaces, capital, full stop). before / after: what is there, or "". */
 char *samo_fit(const char *text, const char *before, const char *after, const char *language);
+/* What the user corrected in a dictation. old: the whole field right after `dictated` went into it, now: the field now.
+ * JSON [{"from":"Nilufer","to":"Nilufar","name":true}], name: has a capital that its place in the sentence does not
+ * explain. NULL when the dictation is not in the field (any more). */
+char *samo_corrections(const char *old, const char *now, const char *dictated);
 /* Whether a language model's polished version still says what was said. */
 bool samo_is_faithful(const char *said, const char *polished);
 

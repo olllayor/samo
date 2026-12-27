@@ -58,6 +58,41 @@ final class EngineEventTests: XCTestCase {
         XCTAssertGreaterThan(models.languages.count, 70)
     }
 
+    func testTheLastCorrectionCounts() {
+        var s = Settings()
+        s.vocabulary = ["Samarkand"]
+        s.learn("Nilufar", insteadOf: "Nilufer", always: true)
+        XCTAssertEqual(s.vocabulary, ["Nilufar", "Samarkand"])
+        XCTAssertEqual(s.replacements.map { [$0.from, $0.to] }, [["Nilufer", "Nilufar"]])
+        // the other way round: what led to the first spelling now leads to the second, and nothing goes in circles
+        s.learn("Nilufer", insteadOf: "Nilufar", always: true)
+        XCTAssertEqual(s.vocabulary, ["Nilufer", "Samarkand"])
+        XCTAssertEqual(s.replacements.map { [$0.from, $0.to] }, [["Nilufar", "Nilufer"]])
+        // only the capitals
+        s.learn("GitHub", insteadOf: "github", always: true)
+        XCTAssertEqual(s.replacements.last.map { [$0.from, $0.to] }, ["github", "GitHub"])
+        // heard as everyday words, so only listened for
+        s.learn("Dilnoza", insteadOf: "deal knows", always: false)
+        XCTAssertEqual(s.vocabulary.first, "Dilnoza")
+        XCTAssertEqual(s.replacements.count, 2)
+    }
+
+    func testLearnsNamesAndNotEverydayWords() {
+        func judge(_ from: String, _ to: String, name: Bool = true, _ language: String = "en") -> Bool? {
+            Spelling.judge(Correction(from: from, to: to, name: name), language: language, languages: ["en", language])
+        }
+        XCTAssertEqual(judge("Nilufer", "Nilufar"), true)
+        XCTAssertEqual(judge("deal knows", "Dilnoza"), false)
+        XCTAssertNil(judge("there", "their", name: false))
+        XCTAssertNil(judge("will", "Will"))
+        XCTAssertEqual(judge("Нилуфер", "Нилуфар", "ru"), true)
+        XCTAssertNil(judge("дом", "том", "ru"))
+        XCTAssertEqual(judge("Nilufer", "Nilufar", "ru"), true)
+        // no dictionary for the language: a capital has to tell
+        XCTAssertEqual(judge("Nilufer", "Nilufar", "uz-Latn"), false)
+        XCTAssertNil(judge("kitoblor", "kitoblar", name: false, "uz-Latn"))
+    }
+
     func testSettingsSurviveAnUpdate() throws {
         // saved by the first version: some are missing, one has another name and one another type
         let old = #"{"languages":["ru"],"key":"fn","vocabulary":"samo, tiny asr\n Tashkent ,","preview":false,"spokenLineBreaks":false}"#
