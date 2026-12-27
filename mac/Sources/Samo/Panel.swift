@@ -142,10 +142,11 @@ final class PanelController {
             y: area.minY + (area.height - Self.size.height) * model.spot.y))
     }
 
-    private func drag() {
+    /// `start`: where in the window the mouse went down, from the top left. The first event comes when it has moved already.
+    private func drag(from start: CGPoint) {
         guard let window, !window.ignoresMouseEvents else { return }
-        let (mouse, corner) = (NSEvent.mouseLocation, window.frame.origin)
-        let grip = grip ?? CGSize(width: mouse.x - corner.x, height: mouse.y - corner.y)
+        let mouse = NSEvent.mouseLocation
+        let grip = grip ?? CGSize(width: start.x, height: window.frame.height - start.y)
         self.grip = grip
         window.setFrameOrigin(NSPoint(x: mouse.x - grip.width, y: mouse.y - grip.height))
     }
@@ -183,7 +184,7 @@ final class PanelController {
             stop: { [weak self] in self?.onStop() }, cancel: { [weak self] in self?.onCancel() },
             act: { [weak self] in self?.action() },
             // a drag can outlive its window
-            drag: { [weak self, weak panel] in if let self, panel === self.window { self.drag() } },
+            drag: { [weak self, weak panel] in if let self, panel === self.window { self.drag(from: $0) } },
             drop: { [weak self, weak panel] in if let self, panel === self.window { self.drop() } }))
         return panel
     }
@@ -199,7 +200,7 @@ struct PanelView: View {
     var stop: () -> Void = {}
     var cancel: () -> Void = {}
     var act: () -> Void = {}
-    var drag: () -> Void = {}
+    var drag: (CGPoint) -> Void = { _ in }
     var drop: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -207,9 +208,9 @@ struct PanelView: View {
     var body: some View {
         let (size, spot) = (PanelController.size, model.spot)
         capsule
-            // the window moves along, so where the mouse is in it says nothing
+            // only where it starts counts: the window moves along, so the mouse stays at the same place in it
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                .onChanged { _ in drag() }
+                .onChanged { drag($0.startLocation) }
                 .onEnded { _ in drop() })
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -221,12 +222,17 @@ struct PanelView: View {
             .environment(\.colorScheme, .dark)
     }
 
-    private var hasText: Bool { !model.sure.isEmpty || !model.unsure.isEmpty }
+    private var hasText: Bool {
+        if case .message = model.mode { return false }
+        return !model.sure.isEmpty || !model.unsure.isEmpty
+    }
+
+    private var textWidth: CGFloat { model.spot.isAtSide ? 270 : 460 }
 
     private var capsule: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if case .message = model.mode {} else if hasText { transcript }
-            controls
+            if hasText { transcript }
+            controls.frame(width: hasText ? textWidth : nil)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -256,7 +262,7 @@ struct PanelView: View {
             .lineLimit(model.spot.isAtSide ? 5 : 3)
             .truncationMode(.head)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: model.spot.isAtSide ? 270 : 460, alignment: .leading)
+            .frame(width: textWidth, alignment: .leading)
             .accessibilityLabel("Heard so far")
             .accessibilityValue(model.sure + model.unsure)
     }
