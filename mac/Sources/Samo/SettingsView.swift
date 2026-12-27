@@ -36,7 +36,7 @@ struct SettingsView: View {
             } header: {
                 Text("Dictation")
             } footer: {
-                Text("Automatic is the Mac's input device, but its built-in microphone instead of a Bluetooth headset, which starts slower and drops to phone quality.")
+                Footnote("Automatic is the Mac's input device, but its built-in microphone instead of a Bluetooth headset, which starts slower and drops to phone quality.")
             }
 
             Section {
@@ -48,7 +48,7 @@ struct SettingsView: View {
             } header: {
                 Text("Languages")
             } footer: {
-                Text("With several, samo hears which one you speak, once for each dictation. Fewer is more reliable.")
+                Footnote("With several, samo hears which one you speak, once for each dictation. Fewer is more reliable.")
             }
 
             Section("Panel") {
@@ -74,7 +74,7 @@ struct SettingsView: View {
             } header: {
                 Text("Writing")
             } footer: {
-                Text("The first two are for English. To change text you already have, select it, hold Shift and the key, and say how.")
+                Footnote("The first two are for English. To change text you already have, select it, hold Shift and the key, and say how.")
             }
 
             Section {
@@ -90,7 +90,7 @@ struct SettingsView: View {
             } header: {
                 Text("History")
             } footer: {
-                Text("Only the text, in a file on this Mac. Your voice is never saved.")
+                Footnote("Only the text, in a file on this Mac. Your voice is never saved.")
             }
         }
         .formStyle(.grouped)

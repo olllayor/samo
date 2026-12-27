@@ -72,17 +72,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if window == nil {
             let view = MainView(
                 settings: settings, controller: controller, models: controller.models, history: controller.history)
-            let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-            w.title = "samo"
-            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 820, height: 620))
+            let w = NSWindow()
+            Self.fill(w, with: view)
             w.center()
             w.setFrameAutosaveName("main")
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Snapshots use it too, so that they show the real window.
+    static func fill(_ w: NSWindow, with view: some View, height: CGFloat = 620) {
+        w.title = "samo" // before the content, which replaces it with the name of the page
+        w.contentViewController = NSHostingController(rootView: view)
+        w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        w.isReleasedWhenClosed = false
+        w.setContentSize(NSSize(width: 820, height: height))
     }
 
     /// Never visible for a menu bar app, but the settings text fields need it for copy, paste and undo.

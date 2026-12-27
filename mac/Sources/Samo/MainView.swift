@@ -54,6 +54,31 @@ struct KeyCap: View {
     }
 }
 
+/// The text below a form section. Forms align it to the right on their own.
+struct Footnote: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 10) // in line with the header
+    }
+}
+
+/// The box around a group, with an edge that also shows in dark mode.
+private struct Card: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        content
+            .background(.quaternary.opacity(0.35), in: shape)
+            .overlay { shape.strokeBorder(.quaternary) }
+    }
+}
+
 // MARK: Setup
 
 /// All of the setup on one page. The last step is a real dictation, so when it is done, samo is known to work.
@@ -96,22 +121,23 @@ struct SetupView: View {
                         .padding(.bottom, 12)
                 }
                 .padding(.horizontal, 14)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .modifier(Card())
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         Text("Now try it. Hold")
                         KeyCap(text: settings.value.key == .fn ? "fn" : settings.value.key.name + " " + settings.value.key.symbol)
-                        Text("say a sentence, and let go.")
+                        Text("and say a sentence, then let go.")
                     }
                     .font(.title3)
                     TextEditor(text: $practice)
                         .font(.title3)
                         .focused($practicing)
                         .scrollContentBackground(.hidden)
+                        .scrollIndicators(.never)
                         .padding(8)
                         .frame(height: 84)
-                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .modifier(Card())
                         .accessibilityLabel("Practice field")
                 }
                 .disabled(!controller.isSetUp)
@@ -192,6 +218,14 @@ struct HomeView: View {
     @ObservedObject var history: HistoryStore
     @State private var search = ""
 
+    /// "Today", "Yesterday", then the date.
+    private static let dayName: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .long
+        f.doesRelativeDateFormatting = true
+        return f
+    }()
+
     private var days: [(day: Date, items: [Dictation])] {
         let found = search.isEmpty ? history.items : history.items.filter { $0.text.localizedCaseInsensitiveContains(search) }
         let byDay = Dictionary(grouping: found) { Calendar.current.startOfDay(for: $0.date) }
@@ -209,7 +243,7 @@ struct HomeView: View {
                 .listRowSeparator(.hidden)
             }
             ForEach(days, id: \.day) { day in
-                Section(day.day.formatted(.relative(presentation: .named)).capitalized(with: .current)) {
+                Section(Self.dayName.string(from: day.day)) {
                     ForEach(day.items) { HistoryRow(item: $0, history: history) }
                 }
             }
@@ -288,7 +322,7 @@ private struct HistoryRow: View {
                 .frame(width: 64, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.text).textSelection(.enabled)
-                if let app = item.app { Text(app).font(.caption).foregroundStyle(.tertiary) }
+                if let app = item.app { Text(app).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
@@ -328,7 +362,7 @@ struct WordsView: View {
         Form {
             Section {
                 HStack {
-                    TextField("Add a name or term", text: $word).labelsHidden().onSubmit(add)
+                    TextField("Add a name or term", text: $word, prompt: Text("Add a name or term")).labelsHidden().onSubmit(add)
                     Button("Add", action: add).disabled(word.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 ForEach(settings.value.vocabulary, id: \.self) { item in
@@ -341,7 +375,7 @@ struct WordsView: View {
             } header: {
                 Text("Names and terms")
             } footer: {
-                Text("samo listens for these. Add people, products and places it gets wrong.")
+                Footnote("samo listens for these. Add people, products and places it gets wrong.")
             }
             Section {
                 ForEach($settings.value.replacements) { $r in
@@ -358,7 +392,7 @@ struct WordsView: View {
             } header: {
                 Text("Replacements")
             } footer: {
-                Text("Say a few words, get a whole text. Also good for a word that samo keeps spelling the wrong way.")
+                Footnote("Say a few words, get a whole text. Also good for a word that samo keeps spelling the wrong way.")
             }
         }
         .formStyle(.grouped)

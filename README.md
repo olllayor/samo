@@ -50,7 +50,7 @@ cargo run --release -p samo-cli -- transcribe testdata/jfk.wav --lang en
 
 `scripts/build-app.sh --test` also runs the Swift tests, which need the full Xcode.
 
-`mac/.build/release/Samo --snapshots FOLDER` draws every screen into PNG files, with made-up content, to look at the design without clicking through it. `--polish TEXT` tries the grammar repair on a text.
+`mac/.build/release/Samo --snapshots FOLDER` draws every screen into PNG files, with made-up content, to look at the design without clicking through it. The current ones are in `docs/screens/`. `--polish TEXT` tries the grammar repair on a text.
 
 ## License
 

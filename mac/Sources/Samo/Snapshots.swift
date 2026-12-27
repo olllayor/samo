@@ -9,15 +9,26 @@ enum Snapshots {
         for dark in [false, true] {
             let look = dark ? "dark" : "light"
             for page in MainView.Page.allCases {
-                save(main(page), size: NSSize(width: 820, height: 620), dark: dark, to: folder, "\(page.rawValue.lowercased())-\(look)")
+                // tall enough for all the settings
+                let height: CGFloat = page == .settings ? 980 : 620
+                save(main(page), height: height, dark: dark, to: folder, "\(page.rawValue.lowercased())-\(look)")
             }
-            save(setup(ready: false), size: NSSize(width: 820, height: 620), dark: dark, to: folder, "setup-\(look)")
+            save(setup(ready: false), dark: dark, to: folder, "setup-\(look)")
         }
-        save(setup(ready: true), size: NSSize(width: 820, height: 620), dark: false, to: folder, "setup-ready")
+        save(setup(ready: true), dark: false, to: folder, "setup-ready")
         for (name, model) in panels() {
-            let view = PanelView(model: model, place: { .bottom }).background(Color(white: 0.75))
-            save(AnyView(view), size: PanelController.size, dark: true, to: folder, "panel-\(name)")
+            let view = PanelView(model: model(), place: { .bottom }).background(Color(white: 0.75))
+            let window = Window(contentRect: NSRect(origin: .zero, size: PanelController.size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = NSHostingView(rootView: view)
+            save(window, to: folder, "panel-\(name)")
         }
+    }
+
+    /// Far off the screen, and drawn as the active window is.
+    private final class Window: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
     }
 
     private static func main(_ page: MainView.Page) -> AnyView {
@@ -47,7 +58,8 @@ enum Snapshots {
         Dictation(date: Date().addingTimeInterval(-Double(ago)), text: text, language: "en", seconds: seconds, wait: wait, app: app)
     }
 
-    private static func panels() -> [(String, PanelModel)] {
+    /// Made when it is their turn, because the meter shows the last second.
+    private static func panels() -> [(String, () -> PanelModel)] {
         func model(_ mode: PanelModel.Mode, live: Bool = true, edit: Bool = false, text: String = "", unsure: Int = 0) -> PanelModel {
             let m = PanelModel()
             m.reset(edit: edit)
@@ -61,33 +73,40 @@ enum Snapshots {
             return m
         }
         let long = "Can we move the design review to Thursday? I'd like to show the new panel first, and I still need a day for the settings, because the languages are not where people look for them. If that works for you, I'll tell the others"
-        let bilingual = model(.handsFree, text: "Can we move the design review to Thursday? I'd like to show", unsure: 5)
-        bilingual.language = "en"
+        func handsFree() -> PanelModel {
+            let m = model(.handsFree, text: "Can we move the design review to Thursday? I'd like to show", unsure: 5)
+            m.language = "en"
+            return m
+        }
         return [
-            ("starting", model(.recording, live: false)),
-            ("listening", model(.recording)),
-            ("text", model(.recording, text: "Can we move the design review to Thursday", unsure: 11)),
-            ("long", model(.recording, text: long, unsure: 6)),
-            ("handsfree", bilingual),
-            ("finishing", model(.finishing, text: "Can we move the design review to Thursday?")),
-            ("edit", model(.recording, edit: true)),
-            ("cancelled", model(.message("Cancelled", action: "Undo"))),
-            ("message", model(.message("A password field is active. Copied instead.", action: nil))),
+            ("starting", { model(.recording, live: false) }),
+            ("listening", { model(.recording) }),
+            ("text", { model(.recording, text: "Can we move the design review to Thursday", unsure: 11) }),
+            ("long", { model(.recording, text: long, unsure: 6) }),
+            ("handsfree", handsFree),
+            ("finishing", { model(.finishing, text: "Can we move the design review to Thursday?") }),
+            ("edit", { model(.recording, edit: true) }),
+            ("cancelled", { model(.message("Cancelled", action: "Undo")) }),
+            ("message", { model(.message("A password field is active. Copied instead.", action: nil)) }),
         ]
     }
 
-    private static func save(_ view: AnyView, size: NSSize, dark: Bool, to folder: URL, _ name: String) {
-        let window = NSWindow(
-            contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: size),
-            styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    private static func save(_ view: AnyView, height: CGFloat = 620, dark: Bool, to folder: URL, _ name: String) {
+        let window = Window()
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: view)
-        window.contentView = host
-        window.setContentSize(size)
+        AppDelegate.fill(window, with: view.environment(\.controlActiveState, .key), height: height)
+        save(window, to: folder, name)
+    }
+
+    private static func save(_ window: NSWindow, to folder: URL, _ name: String) {
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -5000, y: -5000))
         window.orderFrontRegardless()
         RunLoop.main.run(until: Date().addingTimeInterval(0.4)) // layout and the first frames
-        if let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-            host.cacheDisplay(in: host.bounds, to: image)
+        // the view around the content has the title bar and the background
+        if let view = window.contentView?.superview ?? window.contentView,
+           let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: image)
             try? image.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
         }
         window.close()

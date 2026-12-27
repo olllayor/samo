@@ -194,14 +194,15 @@ struct PanelView: View {
         let limit = 170
         let room = max(limit - model.unsure.count, 0)
         let cut = model.sure.count > room
-        let sure = cut ? "…" + model.sure.suffix(room) : model.sure
+        // from the start of a word
+        let sure = cut ? "…" + model.sure.suffix(room).drop { !$0.isWhitespace }.drop(while: \.isWhitespace) : model.sure
         return (Text(sure) + Text(model.unsure).foregroundColor(.white.opacity(0.55)))
             .font(.system(size: 14))
             .lineSpacing(2)
             .lineLimit(3)
             .truncationMode(.head)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 420, alignment: .leading)
+            .frame(width: 460, alignment: .leading)
             .accessibilityLabel("Heard so far")
             .accessibilityValue(model.sure + model.unsure)
     }
@@ -237,7 +238,7 @@ struct PanelView: View {
             }
         case .message(let text, let action):
             HStack(spacing: 12) {
-                Text(text).font(.system(size: 13)).lineLimit(2).frame(maxWidth: 360, alignment: .leading)
+                Text(text).font(.system(size: 13)).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if let action {
                     Button(action, action: act)
