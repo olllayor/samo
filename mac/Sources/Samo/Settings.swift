@@ -41,6 +41,10 @@ struct PanelSpot: Equatable {
 
 struct Settings: Codable, Equatable {
     var languages = ["en"]
+    /// A language the user speaks that is not switched on. Shown on the home page until they answer.
+    var languageOffer: String?
+    /// Every language that was ever offered, so that none is offered twice.
+    var offeredLanguages: [String] = []
     var key = HotKey.rightOption
     /// Unique id of the input device. Nil: choose automatically.
     var microphone: String?
@@ -77,6 +81,9 @@ struct Settings: Codable, Equatable {
         }
         languages = read(.languages, d.languages)
         if languages.isEmpty { languages = d.languages }
+        languageOffer = read(.languageOffer, "")
+        if languageOffer == "" { languageOffer = nil }
+        offeredLanguages = read(.offeredLanguages, d.offeredLanguages)
         key = read(.key, d.key)
         microphone = read(.microphone, "")
         if microphone == "" { microphone = nil }
@@ -99,6 +106,11 @@ struct Settings: Codable, Equatable {
     var spot: PanelSpot {
         get { PanelSpot(place: place, along: along) }
         set { (place, along) = (newValue.place, newValue.along) }
+    }
+
+    mutating func add(language code: String) {
+        if !languages.contains(code) { languages.append(code) }
+        if languageOffer == code { languageOffer = nil }
     }
 
     /// Remembers that `to` is the right spelling. `always`: also write it wherever `from` is heard.

@@ -59,6 +59,12 @@ final class DictationController: ObservableObject {
     private var lastID: UInt64 = 0
     private var take: Take?
     private var landing: Landing?
+    /// How often each language was heard that is not switched on, since samo was opened.
+    private var heard: [String: Int] = [:]
+    /// To be offered as soon as the panel is free.
+    private var offer: String?
+    /// The user took the offer, and the language is not ready yet.
+    private var adding: String?
     private var phase = Phase.idle {
         didSet { if phase != oldValue { onPhase(phase) } }
     }
@@ -86,6 +92,7 @@ final class DictationController: ObservableObject {
         if models.progress != nil { return "Downloading the language model…" }
         if !microphoneAllowed { return "samo may not use the microphone yet" }
         if !accessibilityAllowed { return "samo may not notice the key or paste yet" }
+        if let problem = models.problem { return problem }
         if !engineReady { return problem ?? "Loading…" }
         return "Hold \(settings.value.key.name) and speak"
     }
@@ -286,8 +293,13 @@ final class DictationController: ObservableObject {
         case .ready:
             engineReady = true
             problem = nil
+            models.clearProblem()
+            if let code = adding, take == nil { // not over an "Undo"
+                panel.show(message: "You can speak \(models.name(of: code)) now")
+            }
+            adding = nil
         case .missing(let packs):
-            engineReady = false
+            // with a model loaded from before, dictation goes on as it was
             models.install(packs) { [weak self] in self?.configure() }
         case .language(let id, let code):
             if id == take?.id { panel.model.language = code }
@@ -297,9 +309,15 @@ final class DictationController: ObservableObject {
             guard take?.id == id else { return }
             take?.result = (text, language, seconds)
             if take?.cancelled == false || take?.undone == true { deliver() }
+        case .unlisted(let code):
+            heard[code, default: 0] += 1
+            // once can be a mistake, or somebody else in the room
+            if heard[code, default: 0] >= 2, !settings.value.offeredLanguages.contains(code) { offer = code }
+            offerLanguage()
         case .error(let id, let message):
             if id == 0 {
                 engineReady = false
+                adding = nil
                 problem = message
             } else {
                 let engine = engine!
@@ -375,11 +393,32 @@ final class DictationController: ObservableObject {
         case .inserted:
             landing = Landing(text: text, app: app, time: ProcessInfo.processInfo.systemUptime, open: open)
             panel.hide()
+            offerLanguage()
             return true
         case .copied(let reason):
             panel.show(message: reason)
             return false
         }
+    }
+
+    // MARK: Languages
+
+    /// Once in the panel for each language, after a dictation. On the home page it stays until the user answers.
+    private func offerLanguage() {
+        guard let code = offer, phase == .idle, !panel.showsMessage else { return }
+        offer = nil
+        guard !settings.value.languages.contains(code) else { return }
+        settings.value.offeredLanguages.append(code)
+        settings.value.languageOffer = code
+        panel.show(message: "You also speak \(models.name(of: code))", action: "Add", seconds: 8) { [weak self] in
+            self?.add(language: code)
+        }
+    }
+
+    func add(language code: String) {
+        settings.value.add(language: code)
+        adding = code
+        panel.show(message: "Adding \(models.name(of: code))…")
     }
 
     // MARK: Learning

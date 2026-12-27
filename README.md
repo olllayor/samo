@@ -33,6 +33,10 @@ Both need an app that tells macOS what is in its window. Most Mac apps do. Some 
 
 In chat apps (Messages, Slack, Telegram, WhatsApp, Discord, Signal, Teams, Messenger) samo leaves out the last full stop.
 
+### Languages
+
+With several languages switched on, samo hears which one you speak, once for each dictation. When two dictations were clearly in a language that is switched off, samo offers to add it: once in the panel, and on the home page until you answer. This works before that language is downloaded, because the small model that tells languages apart comes with samo and knows nearly all of them. It needs about four seconds of speech to be sure. While a new language downloads, you can go on dictating in the others.
+
 ## Make an installer
 
 ```bash

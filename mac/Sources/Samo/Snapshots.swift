@@ -35,6 +35,7 @@ enum Snapshots {
         var s = Settings()
         s.setupDone = true
         s.languages = ["en", "ru"]
+        s.languageOffer = "uz-Latn"
         s.vocabulary = ["Nilufar", "tinyasr", "Samarkand"]
         s.replacements = [Replacement(from: "my address", to: "12 Long Street, Tashkent")]
         let settings = SettingsStore(fixed: s)
@@ -93,6 +94,7 @@ enum Snapshots {
             ("edit", { model(.recording, edit: true) }),
             ("cancelled", { model(.message("Cancelled", action: "Undo")) }),
             ("learned", { model(.message("Learned “Nilufar”", action: "Undo")) }),
+            ("language", { model(.message("You also speak Uzbek (Latin)", action: "Add")) }),
             ("message", { model(.message("A password field is active. Copied instead.", action: nil)) }),
         ]
     }

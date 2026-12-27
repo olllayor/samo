@@ -71,6 +71,10 @@ final class PanelController {
 
     static let size = NSSize(width: 520, height: 180)
 
+    var showsMessage: Bool {
+        if case .message = model.mode { window?.isVisible == true } else { false }
+    }
+
     /// The first panel takes some 30 ms longer to make than later ones, so that is done before the key is pressed.
     func prepare() {
         if window == nil { window = makeWindow() }

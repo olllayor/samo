@@ -17,6 +17,7 @@ typedef struct samo_engine samo_engine;
  *   {"type":"partial","id":1,"text":"...","unsure":5}  the whole preview, replaces the previous one; its last
  *                                                      `unsure` characters (Unicode scalars) may still change
  *   {"type":"final","id":1,"text":"...","language":"en","audio_seconds":4.2,"wait_ms":80}
+ *   {"type":"unlisted","id":1,"language":"ru"}         after "final": it was surely in a language that is not switched on
  *   {"type":"error","id":1,"message":"..."}            id 0: not about a dictation */
 typedef void (*samo_callback)(void *ctx, const char *json);
 
