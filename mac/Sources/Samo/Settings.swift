@@ -7,8 +7,36 @@ struct Replacement: Codable, Equatable, Identifiable {
 }
 
 enum PanelPlace: String, Codable, CaseIterable, Identifiable {
-    case bottom, top
+    case bottom, top, left, right
     var id: String { rawValue }
+}
+
+/// Where the panel sits: at an edge of the screen, and how far along it, from 0 (left or bottom) to 1.
+struct PanelSpot: Equatable {
+    var place = PanelPlace.bottom
+    var along = 0.5
+
+    var isAtSide: Bool { place == .left || place == .right }
+    /// As parts of the room that is free around the panel, from the bottom left. Works on a screen of any size.
+    var x: Double { isAtSide ? (place == .left ? 0 : 1) : along }
+    var y: Double { isAtSide ? along : (place == .bottom ? 0 : 1) }
+
+    init(place: PanelPlace = .bottom, along: Double = 0.5) {
+        (self.place, self.along) = (place, along)
+    }
+
+    /// At the edge of `area` that is nearest to `panel`.
+    init(nearest panel: CGRect, in area: CGRect) {
+        let gaps: [(PanelPlace, CGFloat)] = [
+            (.bottom, panel.minY - area.minY), (.top, area.maxY - panel.maxY),
+            (.left, panel.minX - area.minX), (.right, area.maxX - panel.maxX),
+        ]
+        place = gaps.min { $0.1 < $1.1 }!.0
+        let (from, room) = place == .left || place == .right
+            ? (panel.minY - area.minY, area.height - panel.height)
+            : (panel.minX - area.minX, area.width - panel.width)
+        along = min(max(from / max(room, 1), 0), 1)
+    }
 }
 
 struct Settings: Codable, Equatable {
@@ -23,6 +51,8 @@ struct Settings: Codable, Equatable {
     var preview = true
     var sounds = true
     var place = PanelPlace.bottom
+    /// See `PanelSpot`.
+    var along = 0.5
     var removeFillers = true
     var spokenCommands = true
     /// Let the language model that comes with macOS repair grammar and false starts.
@@ -60,6 +90,7 @@ struct Settings: Codable, Equatable {
         preview = read(.preview, d.preview)
         sounds = read(.sounds, d.sounds)
         place = read(.place, d.place)
+        along = read(.along, d.along)
         removeFillers = read(.removeFillers, d.removeFillers)
         spokenCommands = read(.spokenCommands, (try? old.decode(Bool.self, forKey: .spokenLineBreaks)) ?? d.spokenCommands)
         polish = read(.polish, d.polish)
@@ -70,6 +101,11 @@ struct Settings: Codable, Equatable {
         replacements = read(.replacements, d.replacements)
         historyDays = read(.historyDays, d.historyDays)
         setupDone = read(.setupDone, d.setupDone)
+    }
+
+    var spot: PanelSpot {
+        get { PanelSpot(place: place, along: along) }
+        set { (place, along) = (newValue.place, newValue.along) }
     }
 
     mutating func add(language code: String) {

@@ -51,12 +51,20 @@ struct SettingsView: View {
                 Footnote("With several, samo hears which one you speak, once for each dictation. Fewer is more reliable.")
             }
 
-            Section("Panel") {
+            Section {
                 Toggle("Show the text while speaking", isOn: $settings.value.preview)
-                Picker("Position", selection: $settings.value.place) {
+                Picker("Position", selection: Binding(
+                    get: { settings.value.place }, set: { settings.value.spot = PanelSpot(place: $0) }
+                )) {
                     Text("Bottom of the screen").tag(PanelPlace.bottom)
                     Text("Top of the screen").tag(PanelPlace.top)
+                    Text("Left edge").tag(PanelPlace.left)
+                    Text("Right edge").tag(PanelPlace.right)
                 }
+            } header: {
+                Text("Panel")
+            } footer: {
+                Footnote("You can also drag the panel to any edge while you dictate. It stays where you leave it.")
             }
 
             Section {

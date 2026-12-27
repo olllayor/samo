@@ -11,6 +11,7 @@ Checked on 27 December 2026. What Wispr Flow does comes from its own help pages 
 | Long dictation | Stops at 20 minutes ([help](https://docs.wisprflow.ai/articles/6391241694-use-flow-hands-free)) | No limit set. Tested with 2.3 minutes of audio | samo |
 | Seeing your words | Bar shows that it records | Live text, words that may still change are dimmer | samo (design) |
 | On screen when idle | Bar always shown by default, can be hidden | Nothing | samo (design) |
+| Moving the bar | Drag to the left or right edge | Drag to any edge, and it stays there | Even |
 | Knowing when to speak | Start sound | Start sound and meter follow the first real audio, not the key press | samo (design) |
 | Setup | Needs an account | One page, no account, ends in a real dictation | samo (design) |
 | Cancel, undo, paste last | Yes | Yes | Even |

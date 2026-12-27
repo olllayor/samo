@@ -17,6 +17,7 @@ This needs macOS 14 or later, Rust 1.88 or later (`rustup`) and Xcode's Swift to
 | Hold Right Option (⌥), speak, let go | Write what you say |
 | Tap it twice | Keep listening hands-free, one more tap ends it |
 | Correct a name samo got wrong | samo learns it, with an Undo for four seconds |
+| Drag the bar | Move it to any edge of the screen, where it stays |
 | Escape | Cancel, with an Undo for four seconds |
 | ⌃⌘V | Paste the last dictation again |
 | Select text, hold Shift and the key, say how to change it | Edit by voice (needs Apple Intelligence) |
