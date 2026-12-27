@@ -6,7 +6,7 @@ Checked on 27 December 2026. What Wispr Flow does comes from its own help pages 
 
 | Part | Wispr Flow | samo | Who is ahead |
 | --- | --- | --- | --- |
-| Wait after speaking | Aims for text within 700 ms ([blog](https://wisprflow.ai/post/technical-challenges), 2025), network included | Recognition takes about 50 ms for an 11 s recording. The recording adds 80 to 180 ms by design. samo times the whole way, key to text, and shows it on its home screen, but we have no figure from real use yet | samo, on paper |
+| Wait after speaking | Aims for text within 700 ms ([blog](https://wisprflow.ai/post/technical-challenges), 2025), network included | Recognition takes about 50 ms for an 11 s recording. The recording adds 80 to 180 ms by design. samo times the way from letting go to the moment it pastes, and shows it on its home screen, but we have no figure from real use yet | samo, on paper |
 | Offline | We found no offline dictation in its help pages | Works offline after one download | samo |
 | Long dictation | Stops at 20 minutes ([help](https://docs.wisprflow.ai/articles/6391241694-use-flow-hands-free)) | No limit set. Tested with 2.3 minutes of audio | samo |
 | Seeing your words | Bar shows that it records | Live text, words that may still change are dimmer | samo (design) |
