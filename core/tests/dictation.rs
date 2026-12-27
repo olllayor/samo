@@ -97,6 +97,33 @@ fn hears_which_language_it_is_even_in_a_short_clip() {
 }
 
 #[test]
+fn says_when_a_language_is_spoken_that_is_not_switched_on() {
+    let (e, rx) = ready(config(&["ru", "uz-Latn"]));
+    say(&e, 1, &jfk(), Duration::ZERO);
+    result(&rx, 1);
+    assert_eq!(next(&rx), Event::Unlisted { id: 1, language: "en".into() });
+    // too little speech to be sure
+    say(&e, 2, &jfk()[..16_000 * 3], Duration::ZERO);
+    result(&rx, 2);
+    // switched on: nothing to say, or the next result would meet it
+    e.configure(config(&["en"]));
+    assert!(matches!(next(&rx), Event::Ready { .. }));
+    say(&e, 3, &jfk(), Duration::ZERO);
+    result(&rx, 3);
+    say(&e, 4, &jfk(), Duration::ZERO);
+    result(&rx, 4);
+}
+
+#[test]
+fn keeps_working_while_another_language_is_downloaded() {
+    let (e, rx) = ready(config(&["en"]));
+    e.configure(config(&["en", "ka"]));
+    assert!(matches!(next(&rx), Event::Missing { .. }));
+    say(&e, 1, &jfk(), Duration::ZERO);
+    assert_eq!(result(&rx, 1).0, JFK);
+}
+
+#[test]
 fn silence_and_nothing_give_no_text() {
     for languages in [&["en"][..], &["en", "ru"]] {
         let (e, rx) = ready(config(languages));

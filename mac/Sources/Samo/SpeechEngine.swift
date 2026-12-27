@@ -8,6 +8,8 @@ enum EngineEvent: Equatable {
     /// The last `unsure` Unicode scalars may still change.
     case partial(id: UInt64, text: String, unsure: Int)
     case final(id: UInt64, text: String, language: String, seconds: Double)
+    /// The dictation was surely in a language that is not switched on. Comes after `final`.
+    case unlisted(code: String)
     case error(id: UInt64, message: String)
 
     private struct Raw: Decodable {
@@ -31,6 +33,7 @@ enum EngineEvent: Equatable {
         case "final":
             self = .final(
                 id: raw.id ?? 0, text: raw.text ?? "", language: raw.language ?? "", seconds: raw.audio_seconds ?? 0)
+        case "unlisted": self = .unlisted(code: raw.language ?? "")
         case "error": self = .error(id: raw.id ?? 0, message: raw.message ?? "Unknown error")
         default: return nil
         }

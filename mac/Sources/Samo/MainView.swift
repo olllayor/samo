@@ -113,7 +113,7 @@ struct SetupView: View {
                     }
                     Divider()
                     step("Language", models.problem ?? controller.problem ?? "Downloaded once, then samo works offline",
-                         done: controller.engineReady) {
+                         done: controller.engineReady && models.progress == nil && models.problem == nil) {
                         if let progress = models.progress {
                             ProgressView(value: progress).frame(width: 110)
                         } else if models.problem != nil || controller.problem != nil {
@@ -205,7 +205,7 @@ struct LanguagePicker: View {
             }
             Menu("Add") {
                 ForEach(models.languages.filter { !settings.value.languages.contains($0.code) }, id: \.self) { language in
-                    Button(language.name) { settings.value.languages.append(language.code) }
+                    Button(language.name) { settings.value.add(language: language.code) }
                 }
             }
             .menuStyle(.borderlessButton)
@@ -242,7 +242,8 @@ struct HomeView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 18) {
-                    if controller.isSetUp { howTo } else { trouble }
+                    if controller.isSetUp, models.progress == nil, models.problem == nil { howTo } else { trouble }
+                    if let code = settings.value.languageOffer { offer(code) }
                     if !history.items.isEmpty { numbers }
                 }
                 .padding(.vertical, 8)
@@ -276,6 +277,15 @@ struct HomeView: View {
             .font(.title2.weight(.semibold))
             Text("Tap it twice to keep listening without holding. Esc cancels. ⌃⌘V pastes the last one again.")
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private func offer(_ code: String) -> some View {
+        HStack {
+            Label("You also speak \(models.name(of: code)). Add it?", systemImage: "globe").font(.title3)
+            Spacer()
+            Button("No thanks") { settings.value.languageOffer = nil }
+            Button("Add") { controller.add(language: code) }.buttonStyle(.borderedProminent)
         }
     }
 

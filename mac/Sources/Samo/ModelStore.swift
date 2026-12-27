@@ -36,6 +36,9 @@ final class ModelStore: ObservableObject {
 
     func name(of code: String) -> String { languages.first { $0.code == code }?.name ?? code }
 
+    /// What failed is no longer needed.
+    func clearProblem() { if problem != nil { problem = nil } }
+
     /// Downloads and installs packs, then calls `done` on the main actor. A download already running is replaced.
     func install(_ ids: [String], done: @escaping @MainActor () -> Void) {
         task?.cancel()
