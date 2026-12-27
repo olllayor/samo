@@ -26,6 +26,12 @@ const DETECT_AFTER: usize = RATE * 5 / 2;
 const DETECT_EVERY: usize = RATE / 2;
 /// Under this probability the detected language is a guess, and the last one used is the better guess.
 const SURE: f32 = 0.6;
+/// Before saying that somebody speaks a language that is not switched on: this much speech, and this sure. On recordings
+/// of 30 languages nothing was mistaken above both. With 2.5 s of speech, or less sure, some close languages were.
+const UNLISTED_AFTER: usize = RATE * 4;
+const UNLISTED_SURE: f32 = 0.8;
+/// How much of a dictation is kept in memory to find that out.
+const UNLISTED_AUDIO: usize = RATE * 15;
 /// How many phrases tinyasr listens for.
 const PHRASES: usize = 64;
 /// At most so many of them are names from the screen. The rest is for the user's vocabulary.
@@ -77,6 +83,8 @@ pub enum Event {
     Language { id: u64, language: String },
     /// The finished text. Empty when no speech was heard.
     Final { id: u64, text: String, language: String, audio_seconds: f32, wait_ms: u64 },
+    /// After `Final`: the dictation was surely in this language, which is not switched on.
+    Unlisted { id: u64, language: String },
     /// `id` is 0 when it is not about a dictation.
     Error { id: u64, message: String },
 }
@@ -155,8 +163,7 @@ struct Loaded {
     models: Vec<Models>,
     /// Which of `models` has a language.
     model_of: HashMap<String, usize>,
-    /// Only with several languages to choose from.
-    lid: Option<tinyasr::lid::Model>,
+    lid: tinyasr::lid::Model,
 }
 
 fn run(rx: Receiver<Command>, emit: impl Fn(Event)) {
@@ -178,7 +185,10 @@ fn run(rx: Receiver<Command>, emit: impl Fn(Event)) {
                     loaded = Some(l);
                 }
                 Err(e) => {
-                    loaded = None;
+                    // while files are downloaded, dictation goes on as it was
+                    if !matches!(e, Event::Missing { .. }) {
+                        loaded = None;
+                    }
                     emit(e);
                 }
             },
@@ -222,15 +232,10 @@ fn load(config: Config) -> Result<Loaded, Event> {
         }
         models.push(m);
     }
-    let lid = if config.languages.len() > 1 {
-        let mut lid = tinyasr::lid::Model::from_file(file("language-id")).map_err(|e| error(e.into()))?;
-        let vad = std::fs::read(file("vad")).map_err(|e| error(e.to_string()))?;
-        lid.set_vad(&vad).map_err(|e| error(e.into()))?;
-        lid.set_threads(config.threads);
-        Some(lid)
-    } else {
-        None
-    };
+    let mut lid = tinyasr::lid::Model::from_file(file("language-id")).map_err(|e| error(e.into()))?;
+    let vad = std::fs::read(file("vad")).map_err(|e| error(e.to_string()))?;
+    lid.set_vad(&vad).map_err(|e| error(e.into()))?;
+    lid.set_threads(config.threads);
     let rules = Rules {
         remove_fillers: config.remove_fillers,
         spoken_commands: config.spoken_commands,
@@ -342,18 +347,31 @@ impl<'m> Recognizers<'m> {
 /// no speech at all).
 fn choose(l: &Loaded, audio: &[f32], last_chance: bool, last: Option<&str>) -> Option<String> {
     let languages = &l.config.languages;
-    let Some(lid) = &l.lid else { return languages.first().cloned() };
-    let speech = lid.speech(audio)?;
+    let speech = l.lid.speech(audio)?;
     if speech.is_empty() || (speech.len() < DETECT_AFTER && !last_chance) {
         return None;
     }
     let codes: Vec<&str> = languages.iter().map(String::as_str).collect();
-    let (heard, p) = lid.detect(audio, &codes)?;
+    let (heard, p) = l.lid.detect(audio, &codes)?;
     let fallback = last.filter(|last| languages.iter().any(|l| l == last));
     Some(match fallback {
         Some(last) if p < SURE => last.to_string(),
         _ => heard,
     })
+}
+
+/// The language of `audio`, if it is surely one that samo has but that is not switched on.
+fn unlisted(l: &Loaded, audio: &[f32]) -> Option<String> {
+    let speech = l.lid.speech(audio)?;
+    if speech.len() < UNLISTED_AFTER {
+        return None;
+    }
+    // Of several spellings of a language the first one is the answer, so those switched on come first.
+    let on = &l.config.languages;
+    let all = catalog::PACKS.iter().flat_map(|p| p.languages).map(|(code, _)| *code);
+    let codes: Vec<&str> = on.iter().map(String::as_str).chain(all).collect();
+    let (heard, p) = l.lid.detect(&speech, &codes)?;
+    (p >= UNLISTED_SURE && !on.contains(&heard)).then_some(heard)
 }
 
 /// Runs one dictation to its end. Returns the commands that arrived meanwhile and belong to what comes next.
@@ -365,6 +383,7 @@ fn dictate(
     last_language: &mut Option<String>,
 ) -> Vec<Command> {
     let mut waiting: Vec<f32> = Vec::new(); // audio no recognizer has heard, while the language is open
+    let mut beginning: Vec<f32> = Vec::new();
     let mut screen = String::new();
     let mut tried = 0;
     let mut total = 0;
@@ -373,7 +392,7 @@ fn dictate(
     let mut held: Option<Command> = None;
     let fail = |message: String| emit(Event::Error { id, message });
 
-    if l.lid.is_none() {
+    if l.config.languages.len() == 1 {
         match Recognizers::new(l, &l.config.languages[0], &screen) {
             Ok(r) => recognizers = Some(r),
             Err(e) => {
@@ -402,6 +421,7 @@ fn dictate(
                     }
                 }
                 total += pcm.len();
+                beginning.extend(pcm.iter().take(UNLISTED_AUDIO - beginning.len()));
                 if recognizers.is_none() {
                     waiting.extend(&pcm);
                     if waiting.len() - tried < DETECT_EVERY {
@@ -470,6 +490,10 @@ fn dictate(
                     audio_seconds: total as f32 / RATE as f32,
                     wait_ms: released.elapsed().as_millis() as u64,
                 });
+                // now, because nobody waits for it
+                if let Some(language) = unlisted(l, &beginning) {
+                    emit(Event::Unlisted { id, language });
+                }
                 return later;
             }
             Command::Cancel => return later,
