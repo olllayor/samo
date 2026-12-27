@@ -106,6 +106,7 @@ final class DictationController: ObservableObject {
             self?.hotKey.reset()
             self?.cancel(byUser: true)
         }
+        panel.onMove = { [weak self] in self?.settings.value.spot = $0 }
         watcher.lastInput = { [weak self] in self?.hotKey.lastInput ?? 0 }
         watcher.onCorrections = { [weak self] in self?.learn($0, language: $1) }
         refreshPermissions()
@@ -125,7 +126,7 @@ final class DictationController: ObservableObject {
 
     private func apply(_ s: Settings) {
         hotKey.key = s.key
-        panel.place = s.place
+        panel.model.spot = s.spot
         panel.model.keySymbol = s.key.symbol
         history.keep(days: s.historyDays)
     }

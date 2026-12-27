@@ -17,6 +17,9 @@ final class PanelModel: ObservableObject {
     @Published var language = ""
     @Published var started = Date()
     var keySymbol = "⌥"
+    @Published var spot = PanelSpot()
+    /// Of what is drawn, which is smaller than the window.
+    var drawnSize = CGSize.zero
 
     /// When each level is to be drawn. Audio comes in pieces of 100 ms, so they are spread over that time. Not published:
     /// the meter reads them for every frame it draws.
@@ -53,18 +56,20 @@ final class PanelModel: ObservableObject {
 }
 
 /// The panel that shows that samo listens and what it hears. It is only there during a dictation, and it never takes
-/// the focus from the app the user dictates into.
+/// the focus from the app the user dictates into. It can be dragged to any edge of the screen.
 final class PanelController {
     let model = PanelModel()
-    var place = PanelPlace.bottom
+    var onMove: (PanelSpot) -> Void = { _ in }
     var onStop: () -> Void = {}
     var onCancel: () -> Void = {}
 
     private var window: NSPanel?
     private var action: () -> Void = {}
     private var hiding: DispatchWorkItem?
+    /// From the corner of the window to the mouse, during a drag.
+    private var grip: CGSize?
 
-    static let size = NSSize(width: 520, height: 150)
+    static let size = NSSize(width: 520, height: 180)
 
     /// The first panel takes some 30 ms longer to make than later ones, so that is done before the key is pressed.
     func prepare() {
@@ -90,6 +95,7 @@ final class PanelController {
     func hide() {
         hiding?.cancel()
         guard let window, window.isVisible else { return }
+        drop() // the key can be let go before the mouse
         window.ignoresMouseEvents = true
         let work = DispatchWorkItem { window.orderOut(nil) }
         hiding = work
@@ -104,7 +110,8 @@ final class PanelController {
         hiding?.cancel()
         model.mode = mode
         var window = window ?? makeWindow()
-        if moves || !window.isVisible || window.alphaValue < 0.9 {
+        if moves || !window.isVisible || window.ignoresMouseEvents { // it ignores them while it fades out
+            drop()
             // A new one each time: when any full screen app closes, macOS takes the panel out of the spaces of all the
             // others, and showing it again does not bring it back there. Setting collectionBehavior again doesn't either.
             window.close()
@@ -112,11 +119,6 @@ final class PanelController {
             move(window)
         }
         self.window = window
-        window.ignoresMouseEvents = switch mode {
-        case .handsFree: false
-        case .message(_, let action): action == nil
-        default: true
-        }
         // set without animation: when it shows up counts, and a fade would only delay it
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -125,12 +127,42 @@ final class PanelController {
         window.orderFrontRegardless()
     }
 
-    private func move(_ window: NSPanel) {
+    /// Where the panel may be, on the screen with the mouse.
+    private func area() -> NSRect? {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let area = screen?.visibleFrame else { return }
-        let y = place == .bottom ? area.minY + 16 : area.maxY - Self.size.height - 8
-        window.setFrameOrigin(NSPoint(x: area.midX - Self.size.width / 2, y: y))
+        guard let area = screen?.visibleFrame.insetBy(dx: 0, dy: 8) else { return nil }
+        return area
+    }
+
+    private func move(_ window: NSPanel) {
+        guard let area = area() else { return }
+        window.setFrameOrigin(NSPoint(
+            x: area.minX + (area.width - Self.size.width) * model.spot.x,
+            y: area.minY + (area.height - Self.size.height) * model.spot.y))
+    }
+
+    private func drag() {
+        guard let window, !window.ignoresMouseEvents else { return }
+        let (mouse, corner) = (NSEvent.mouseLocation, window.frame.origin)
+        let grip = grip ?? CGSize(width: mouse.x - corner.x, height: mouse.y - corner.y)
+        self.grip = grip
+        window.setFrameOrigin(NSPoint(x: mouse.x - grip.width, y: mouse.y - grip.height))
+    }
+
+    /// Ends a drag: the panel goes to the nearest edge and stays there from now on.
+    private func drop() {
+        guard grip != nil, let window, let area = area() else { return }
+        grip = nil
+        let (frame, drawn) = (window.frame, model.drawnSize)
+        let panel = CGRect(
+            origin: CGPoint(
+                x: frame.minX + (frame.width - drawn.width) * model.spot.x,
+                y: frame.minY + (frame.height - drawn.height) * model.spot.y),
+            size: drawn)
+        model.spot = PanelSpot(nearest: panel, in: area)
+        move(window)
+        onMove(model.spot)
     }
 
     private func makeWindow() -> NSPanel {
@@ -144,10 +176,15 @@ final class PanelController {
         panel.backgroundColor = .clear
         panel.hasShadow = false // the view draws its own, which follows its shape
         panel.hidesOnDeactivate = false
+        // ignoresMouseEvents is not set before the panel hides: as long as nobody did, clicks beside what is drawn go
+        // to the app below
         panel.contentView = ClickThroughHost(rootView: PanelView(
-            model: model, place: { [weak self] in self?.place ?? .bottom },
+            model: model,
             stop: { [weak self] in self?.onStop() }, cancel: { [weak self] in self?.onCancel() },
-            act: { [weak self] in self?.action() }))
+            act: { [weak self] in self?.action() },
+            // a drag can outlive its window
+            drag: { [weak self, weak panel] in if let self, panel === self.window { self.drag() } },
+            drop: { [weak self, weak panel] in if let self, panel === self.window { self.drop() } }))
         return panel
     }
 }
@@ -159,23 +196,29 @@ private final class ClickThroughHost<Content: View>: NSHostingView<Content> {
 
 struct PanelView: View {
     @ObservedObject var model: PanelModel
-    var place: () -> PanelPlace
     var stop: () -> Void = {}
     var cancel: () -> Void = {}
     var act: () -> Void = {}
+    var drag: () -> Void = {}
+    var drop: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            if place() == .bottom { Spacer(minLength: 0) }
-            capsule
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            if place() == .top { Spacer(minLength: 0) }
-        }
-        .frame(width: PanelController.size.width, height: PanelController.size.height)
-        .environment(\.colorScheme, .dark)
+        let (size, spot) = (PanelController.size, model.spot)
+        capsule
+            // the window moves along, so where the mouse is in it says nothing
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { _ in drag() }
+                .onEnded { _ in drop() })
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { model.drawnSize = $0 }
+            // it grows away from the edge it is at
+            .alignmentGuide(.leading) { ($0.width - size.width) * spot.x }
+            .alignmentGuide(.top) { ($0.height - size.height) * (1 - spot.y) }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .environment(\.colorScheme, .dark)
     }
 
     private var hasText: Bool { !model.sure.isEmpty || !model.unsure.isEmpty }
@@ -210,10 +253,10 @@ struct PanelView: View {
         return (Text(sure) + Text(model.unsure).foregroundColor(.white.opacity(0.55)))
             .font(.system(size: 14))
             .lineSpacing(2)
-            .lineLimit(3)
+            .lineLimit(model.spot.isAtSide ? 5 : 3)
             .truncationMode(.head)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 460, alignment: .leading)
+            .frame(width: model.spot.isAtSide ? 270 : 460, alignment: .leading)
             .accessibilityLabel("Heard so far")
             .accessibilityValue(model.sure + model.unsure)
     }

@@ -106,6 +106,26 @@ final class EngineEventTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)), s)
     }
 
+    func testPanelGoesToTheNearestEdge() {
+        let area = CGRect(x: 100, y: 50, width: 1000, height: 800)
+        func spot(_ x: Double, _ y: Double) -> PanelSpot {
+            PanelSpot(nearest: CGRect(x: x, y: y, width: 200, height: 40), in: area)
+        }
+        XCTAssertEqual(spot(130, 430), PanelSpot(place: .left, along: 0.5))
+        XCTAssertEqual(spot(880, 50 + 760 / 4), PanelSpot(place: .right, along: 0.25))
+        XCTAssertEqual(spot(500, 60), PanelSpot(place: .bottom, along: 0.5))
+        XCTAssertEqual(spot(300, 805), PanelSpot(place: .top, along: 0.25))
+        // let go beyond the end of the edge
+        XCTAssertEqual(spot(1090, -20), PanelSpot(place: .right, along: 0))
+    }
+
+    func testPanelStaysWhereItWasLeft() throws {
+        var s = try JSONDecoder().decode(Settings.self, from: Data(#"{"place":"top"}"#.utf8))
+        XCTAssertEqual(s.spot, PanelSpot(place: .top, along: 0.5))
+        s.spot = PanelSpot(place: .left, along: 0.8)
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)).spot, s.spot)
+    }
+
     func testFitsTheTextAtTheCursor() {
         let field = FieldContext(before: "This is ", after: "", selection: "")
         XCTAssertEqual(field.fit("The end.", language: "en"), "the end.")

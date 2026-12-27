@@ -17,7 +17,7 @@ enum Snapshots {
         }
         save(setup(ready: true), dark: false, to: folder, "setup-ready")
         for (name, model) in panels() {
-            let view = PanelView(model: model(), place: { .bottom }).background(Color(white: 0.75))
+            let view = PanelView(model: model()).background(Color(white: 0.75))
             let window = Window(contentRect: NSRect(origin: .zero, size: PanelController.size), styleMask: .borderless, backing: .buffered, defer: false)
             window.contentView = NSHostingView(rootView: view)
             save(window, to: folder, "panel-\(name)")
@@ -83,6 +83,11 @@ enum Snapshots {
             ("listening", { model(.recording) }),
             ("text", { model(.recording, text: "Can we move the design review to Thursday", unsure: 11) }),
             ("long", { model(.recording, text: long, unsure: 6) }),
+            ("side", {
+                let m = model(.recording, text: long, unsure: 6)
+                m.spot = PanelSpot(place: .right)
+                return m
+            }),
             ("handsfree", handsFree),
             ("finishing", { model(.finishing, text: "Can we move the design review to Thursday?") }),
             ("edit", { model(.recording, edit: true) }),
