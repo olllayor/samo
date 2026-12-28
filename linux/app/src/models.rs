@@ -2,7 +2,7 @@
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use samo_core::catalog;
@@ -25,21 +25,23 @@ pub fn name(code: &str) -> &str {
 pub struct Downloads {
     /// Only the newest download goes on.
     newest: Arc<AtomicU64>,
+    /// One at a time puts files in place.
+    installing: Arc<Mutex<()>>,
     out: Outbox,
 }
 
 impl Downloads {
     pub fn new(out: Outbox) -> Downloads {
-        Downloads { newest: Arc::default(), out }
+        Downloads { newest: Arc::default(), installing: Arc::default(), out }
     }
 
     /// `Msg::Download`s follow, then `Msg::Downloaded`. A download already running is replaced.
     pub fn install(&self, packs: Vec<String>) {
         let mine = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        let (newest, out) = (self.newest.clone(), self.out.clone());
+        let (newest, installing, out) = (self.newest.clone(), self.installing.clone(), self.out.clone());
         std::thread::spawn(move || {
             let current = || newest.load(Ordering::SeqCst) == mine;
-            let result = install(&packs, mine, &current, &|p| out.send(Msg::Download(p)));
+            let result = install(&packs, mine, &current, &installing, &|p| out.send(Msg::Download(p)));
             if current() {
                 out.send(Msg::Downloaded(result));
             }
@@ -47,7 +49,13 @@ impl Downloads {
     }
 }
 
-fn install(ids: &[String], run: u64, current: &dyn Fn() -> bool, progress: &dyn Fn(f64)) -> Result<(), String> {
+fn install(
+    ids: &[String],
+    run: u64,
+    current: &dyn Fn() -> bool,
+    installing: &Mutex<()>,
+    progress: &dyn Fn(f64),
+) -> Result<(), String> {
     let packs: Vec<_> = ids.iter().filter_map(|id| catalog::pack(id)).collect();
     let total = packs.iter().map(|p| p.bytes).sum::<u64>().max(1) as f64;
     let folder = models_dir();
@@ -56,8 +64,11 @@ fn install(ids: &[String], run: u64, current: &dyn Fn() -> bool, progress: &dyn 
     progress(0.0);
     for pack in packs {
         let file = folder.join(format!("{}.{run}.download", pack.file));
-        let result = fetch(&pack.url(), &file, current, &mut |n| progress(((done + n) as f64 / total).min(1.0)))
-            .and_then(|()| catalog::install(&file, pack, &folder));
+        let result = fetch(&pack.url(), pack.bytes, &file, current, &mut |n| progress(((done + n) as f64 / total).min(1.0)))
+            .and_then(|()| {
+                let _one = installing.lock();
+                if current() { catalog::install(&file, pack, &folder) } else { Err(REPLACED.into()) }
+            });
         let _ = fs::remove_file(&file);
         result?;
         done += pack.bytes;
@@ -65,7 +76,16 @@ fn install(ids: &[String], run: u64, current: &dyn Fn() -> bool, progress: &dyn 
     Ok(())
 }
 
-fn fetch(url: &str, file: &std::path::Path, current: &dyn Fn() -> bool, progress: &mut dyn FnMut(u64)) -> Result<(), String> {
+const REPLACED: &str = "replaced by another download";
+
+/// Reads no more than `size`. Whether it is the right file shows in its checksum.
+fn fetch(
+    url: &str,
+    size: u64,
+    file: &std::path::Path,
+    current: &dyn Fn() -> bool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), String> {
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     let config = ureq::Agent::config_builder()
         .tls_config(tls)
@@ -74,7 +94,7 @@ fn fetch(url: &str, file: &std::path::Path, current: &dyn Fn() -> bool, progress
         .timeout_recv_body(Some(std::time::Duration::from_secs(30 * 60)))
         .build();
     let mut answer = ureq::Agent::new_with_config(config).get(url).call().map_err(|e| e.to_string())?;
-    let mut body = answer.body_mut().as_reader();
+    let mut body = answer.body_mut().as_reader().take(size);
     let mut out = File::create(file).map_err(|e| e.to_string())?;
     let (mut buffer, mut written) = (vec![0; 128 * 1024], 0);
     loop {
@@ -83,7 +103,7 @@ fn fetch(url: &str, file: &std::path::Path, current: &dyn Fn() -> bool, progress
             return Ok(());
         }
         if !current() {
-            return Err("replaced by another download".into());
+            return Err(REPLACED.into());
         }
         out.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
         written += n as u64;

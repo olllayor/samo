@@ -16,7 +16,7 @@ sudo apt install ./dist/samo_*.deb
 
 Open samo once, let it download the language model, then hold Right Ctrl and speak. It works in Wayland and X11 apps. samo has no icon in the top bar: open it again to see its window, and quit it from the menu there.
 
-Hands-free, cancelling with an Undo, your own words, several languages and the history work as on the Mac. Not there yet: reading names from the screen, learning from corrections, editing by voice, pasting the last dictation again, choosing a microphone in samo (it takes the one from the system settings) and dragging the bar. Escape and the key itself also reach the app in front.
+Hands-free, cancelling with an Undo, your own words, several languages and the history work as on the Mac. Not there yet: reading names from the screen, learning from corrections, editing by voice, pasting the last dictation again, choosing a microphone in samo (it takes the one from the system settings) and dragging the bar. Escape and the key itself also reach the app in front. The clipboard comes back after a dictation when it holds text, formatted text, a picture or files, but not other formats such as spreadsheet cells, which come back as text or not at all.
 
 **What it may see.** Wayland lets no app see keys pressed in another one, so samo has to read them from the kernel. Only a small helper has the right to do that, `samo-keys`. It tells the app when samo's key, Escape, a mouse button or some other key was pressed, never which other key. The app itself, and your other apps, get no access to the keyboard.
 

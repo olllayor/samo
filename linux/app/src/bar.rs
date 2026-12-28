@@ -188,7 +188,12 @@ fn run(rx: &Receiver<Order>, out: &Outbox, mut on_top: bool, font: &str) -> Resu
                 }
                 Order::Text(text, unsure) => (look.text, look.unsure) = (text, unsure),
                 Order::Language(code) => look.language = code,
-                Order::Place(top) => on_top = top,
+                Order::Place(top) => {
+                    on_top = top;
+                    if visible {
+                        window.place(on_top)?;
+                    }
+                }
                 Order::Hide => visible = false,
             }
             changed = true;

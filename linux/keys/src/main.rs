@@ -73,7 +73,7 @@ fn run() -> Result<(), String> {
 
     let mut watch = Watch { key: KeyCode::KEY_RIGHTCTRL, held_on: None, modifiers: HashSet::new(), told_key: false, told_click: false };
     let mut devices: HashMap<PathBuf, Device> = HashMap::new();
-    open_new(&mut devices);
+    open_new(&mut devices, &mut watch.modifiers);
     if !devices.values().any(is_keyboard) {
         return Err("samo may not see the keyboard".into());
     }
@@ -120,7 +120,7 @@ fn run() -> Result<(), String> {
         }
         if changed {
             while changes.read_events().is_ok_and(|e| !e.is_empty()) {}
-            open_new(&mut devices);
+            open_new(&mut devices, &mut watch.modifiers);
         }
         if commands {
             let mut buffer = [0; 256];
@@ -151,7 +151,7 @@ fn run() -> Result<(), String> {
             if !held || since.elapsed() > LET_GO {
                 waiting = None;
                 (watch.told_key, watch.told_click) = (false, false);
-                say(if !held && paste(&mut paster) { "pasted" } else { "not-pasted" });
+                say(if !held && is_at_screen() && paste(&mut paster) { "pasted" } else { "not-pasted" });
             }
         }
     }
@@ -161,7 +161,7 @@ struct Watch {
     key: KeyCode,
     /// The keyboard samo's key is held on.
     held_on: Option<PathBuf>,
-    /// Those that are down, and where. Not asked from the kernel, which drops unread key presses when it is asked.
+    /// Those that are down, and where. Only asked from the kernel at first, because it drops unread key presses when it is asked.
     modifiers: HashSet<(PathBuf, KeyCode)>,
     /// "Something was pressed" is said once and not for every key, so that nobody can learn a typing rhythm from it.
     told_key: bool,
@@ -177,6 +177,9 @@ impl Watch {
                 _ => self.modifiers.insert((path.to_path_buf(), key)),
             };
         }
+        if value == 1 && !is_at_screen() {
+            return;
+        }
         match (key, value) {
             (k, 1) if k == self.key => {
                 if self.held_on.is_none() {
@@ -186,7 +189,8 @@ impl Watch {
                 }
             }
             (k, 0) if k == self.key => {
-                if self.held_on.take().is_some() {
+                if self.held_on.as_deref() == Some(path) {
+                    self.held_on = None;
                     say("up");
                 }
             }
@@ -211,12 +215,21 @@ impl Watch {
     }
 }
 
+/// Whether the user who runs this is the one at the screen. With several logged in, what one types is none of the others'
+/// business, and no other account of the computer may press keys here.
+fn is_at_screen() -> bool {
+    // written by systemd-logind, which changes it when the users switch
+    let seat = std::fs::read_to_string("/run/systemd/seats/seat0").unwrap_or_default();
+    let user = seat.lines().find_map(|l| l.strip_prefix("ACTIVE_UID="));
+    user.and_then(|u| u.trim().parse().ok()) == Some(nix::unistd::getuid().as_raw())
+}
+
 fn is_keyboard(d: &Device) -> bool {
     d.supported_keys().is_some_and(|k| k.contains(KeyCode::KEY_A) && k.contains(KeyCode::KEY_ENTER))
 }
 
 /// Opens the keyboards, mice and touchpads that are not open yet.
-fn open_new(devices: &mut HashMap<PathBuf, Device>) {
+fn open_new(devices: &mut HashMap<PathBuf, Device>, modifiers: &mut HashSet<(PathBuf, KeyCode)>) {
     let Ok(folder) = std::fs::read_dir(DEVICES) else { return };
     for path in folder.flatten().map(|e| e.path()) {
         let is_event = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("event"));
@@ -228,6 +241,10 @@ fn open_new(devices: &mut HashMap<PathBuf, Device>) {
             .supported_keys()
             .is_some_and(|k| k.contains(KeyCode::BTN_LEFT) || k.contains(KeyCode::BTN_TOUCH));
         if device.name() != Some(OWN_NAME) && (is_keyboard(&device) || points) && device.set_nonblocking(true).is_ok() {
+            // nothing is unread yet, so asking for the keys that are down already loses nothing
+            if let Ok(down) = device.get_key_state() {
+                modifiers.extend(MODIFIERS.iter().filter(|m| down.contains(**m)).map(|m| (path.clone(), *m)));
+            }
             devices.insert(path, device);
         }
     }

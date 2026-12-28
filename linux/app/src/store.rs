@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -130,7 +130,8 @@ impl History {
     }
 
     fn from(file: PathBuf, days: u32) -> History {
-        let mut h = History { items: read(&file).unwrap_or_default(), file, days };
+        let items = if days > 0 { read(&file).unwrap_or_default() } else { vec![] };
+        let mut h = History { items, file, days };
         h.save();
         h
     }
@@ -209,6 +210,7 @@ fn write<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
     }
     let part = file.with_extension("json.part");
     let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&part)?;
+    f.set_permissions(fs::Permissions::from_mode(0o600))?; // it may be left over from before
     f.write_all(&serde_json::to_vec_pretty(value)?)?;
     f.sync_all()?;
     fs::rename(&part, file)
@@ -246,7 +248,6 @@ pub mod autostart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn dictation(age_days: i64) -> Dictation {
         let time = now() - age_days * 86_400;

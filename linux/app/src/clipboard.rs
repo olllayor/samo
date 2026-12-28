@@ -26,6 +26,8 @@ enum Job {
 
 enum Content {
     Text(String),
+    /// With formatting, and the same as plain text.
+    Html(String, String),
     Image(ImageData<'static>),
     Files(Vec<PathBuf>),
 }
@@ -71,6 +73,7 @@ impl Pasteboard {
                         if board.get_text().is_ok_and(|now| now == ours) {
                             let _ = match clipboard {
                                 Some(Content::Text(t)) => board.set_text(t),
+                                Some(Content::Html(h, t)) => board.set().html(h, Some(t)),
                                 Some(Content::Image(i)) => board.set_image(i),
                                 Some(Content::Files(f)) => board.set().file_list(&f),
                                 None => board.clear(),
@@ -123,7 +126,10 @@ fn content(board: &mut Clipboard) -> Option<Content> {
         return Some(Content::Files(files));
     }
     if let Ok(text) = board.get_text() {
-        return Some(Content::Text(text));
+        return Some(match board.get().html() {
+            Ok(html) if !html.is_empty() => Content::Html(html, text),
+            _ => Content::Text(text),
+        });
     }
     board.get_image().ok().map(Content::Image)
 }

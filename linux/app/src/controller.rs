@@ -70,6 +70,8 @@ pub struct Controller {
     offer: Option<Offer>,
     /// How often each language was heard that is not switched on, since samo was started.
     heard: HashMap<String, u32>,
+    /// A language to offer in the bar as soon as it is free.
+    to_offer: Option<String>,
     /// The user took the offer, and the language is not ready yet.
     adding: Option<String>,
     state: State,
@@ -93,6 +95,7 @@ impl Controller {
             landing: None,
             offer: None,
             heard: HashMap::new(),
+            to_offer: None,
             adding: None,
             state: State::default(),
             settings,
@@ -151,6 +154,7 @@ impl Controller {
             Msg::ClipboardSet(Err(e)) => {
                 if let Some(d) = self.pasting.take() {
                     self.phase = Phase::Idle;
+                    self.board.give_back(); // it may have taken half of it
                     self.remember(d);
                     self.bar.message(&format!("The text is in samo's window. The clipboard did not take it: {e}"), None, 5.0);
                 }
@@ -246,6 +250,9 @@ impl Controller {
                 self.refresh();
             }
             KeyEvent::Down => {
+                // in case its timer is late: a slow second press is a new dictation
+                let expired = self.logic.tap_expired(now);
+                self.act(expired);
                 let action = self.logic.down(now);
                 self.act(action);
             }
@@ -424,7 +431,10 @@ impl Controller {
                 let times = self.heard.entry(language.clone()).or_default();
                 *times += 1;
                 // once can be a mistake, or somebody else in the room
-                if *times >= 2 && !self.settings.offered_languages.contains(&language) {
+                let new = *times >= 2 && !self.settings.offered_languages.contains(&language);
+                // one at a time: the next one waits until this one is answered
+                if new && self.settings.language_offer.is_none() {
+                    self.to_offer = Some(language.clone());
                     let mut new = self.settings.clone();
                     new.offered_languages.push(language.clone());
                     new.language_offer = Some(language);
@@ -489,11 +499,13 @@ impl Controller {
     /// Once in the bar for each language, after a dictation. In the window it stays until the user answers.
     fn offer_language(&mut self) {
         // `Unlisted` can come before or after the text is pasted
-        let Some(code) = self.settings.language_offer.clone().filter(|c| self.heard.get(c) == Some(&2)) else { return };
-        if self.phase != Phase::Idle {
+        if self.phase != Phase::Idle || matches!(self.offer, Some(Offer::UndoCancel(_))) {
             return;
         }
-        self.heard.insert(code.clone(), 3); // offered
+        let Some(code) = self.to_offer.take() else { return };
+        if self.settings.language_offer.as_ref() != Some(&code) {
+            return; // answered in the window
+        }
         self.bar.message(&format!("You also speak {}", models::name(&code)), Some("Add"), 8.0);
         self.offer = Some(Offer::AddLanguage(code));
     }
