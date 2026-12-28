@@ -1,0 +1,2 @@
+# lets samo-keys, which runs with the group "input", press paste
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

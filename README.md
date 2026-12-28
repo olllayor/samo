@@ -1,10 +1,26 @@
 # samo
 
-Voice dictation for the Mac that runs on the Mac. Hold a key, speak, let go, and the text appears where your cursor is. Audio stays on the machine and is never written to disk. The text of past dictations is kept for 30 days in a file only you can read, which Settings can change or switch off.
+Voice dictation for the Mac and for Linux that runs on your computer. Hold a key, speak, let go, and the text appears where your cursor is. Audio stays on the machine and is never written to disk. The text of past dictations is kept for 30 days in a file only you can read, which Settings can change or switch off.
 
 Speech recognition is [tinyasr](https://github.com/dkaraush/tinyasr): about 32 MB per language pack, 75 languages.
 
-## Use it
+## Use it on Linux
+
+It is made for Ubuntu 24.04 and later with GNOME. Build the package and install it:
+
+```bash
+sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev   # and Rust 1.88 or later
+scripts/build-deb.sh
+sudo apt install ./dist/samo_*.deb
+```
+
+Open samo once, let it download the language model, then hold Right Ctrl and speak. It works in Wayland and X11 apps. samo has no icon in the top bar: open it again to see its window, and quit it from the menu there.
+
+Hands-free, cancelling with an Undo, your own words, several languages and the history work as on the Mac. Not there yet: reading names from the screen, learning from corrections, editing by voice, pasting the last dictation again, choosing a microphone in samo (it takes the one from the system settings) and dragging the bar. Escape and the key itself also reach the app in front.
+
+**What it may see.** Wayland lets no app see keys pressed in another one, so samo has to read them from the kernel. Only a small helper has the right to do that, `samo-keys`. It tells the app when samo's key, Escape, a mouse button or some other key was pressed, never which other key. The app itself, and your other apps, get no access to the keyboard.
+
+## Use it on the Mac
 
 ```bash
 scripts/build-app.sh --run
@@ -37,7 +53,7 @@ In chat apps (Messages, Slack, Telegram, WhatsApp, Discord, Signal, Teams, Messe
 
 With several languages switched on, samo hears which one you speak, once for each dictation. When two dictations were clearly in a language that is switched off, samo offers to add it: once in the panel, and on the home page until you answer. This works before that language is downloaded, because the small model that tells languages apart comes with samo and knows nearly all of them. It needs about four seconds of speech to be sure. While a new language downloads, you can go on dictating in the others.
 
-## Make an installer
+## Make an installer for the Mac
 
 ```bash
 scripts/make-dmg.sh
@@ -66,6 +82,8 @@ Two recognizers hear the same audio. The live one is quick and feeds the preview
 | --- | --- |
 | `core/` | Speech core: engine thread, language choice, text cleanup, model catalog, C API |
 | `cli/` | `samo transcribe file.wav`, the same core on a file |
+| `linux/app/` | The Linux app: window, bar, microphone, pasting |
+| `linux/keys/` | The helper that watches the key and presses paste |
 | `mac/` | The menu bar app: key, microphone, panel, pasting, history, settings |
 | `vendor/tinyasr/` | The recognizer, with one method added ([details](vendor/tinyasr/VENDORED.md)) |
 
@@ -78,6 +96,8 @@ scripts/fetch-models.sh en ru uz-Latn   # models for the tests, into models/
 cargo test --release
 cargo run --release -p samo-cli -- transcribe testdata/jfk.wav --lang en
 ```
+
+`cargo test -p samo-linux` runs the tests of the Linux app, which need the libraries above.
 
 `scripts/build-app.sh --test` also runs the Swift tests, which need the full Xcode.
 
