@@ -1,5 +1,7 @@
 [workspace]
-members = ["core", "cli"]
+members = ["core", "cli", "linux/keys", "linux/app"]
+# the Linux app needs GTK, so it is only built when asked for
+default-members = ["core", "cli"]
 exclude = ["vendor"]
 resolver = "3"
 

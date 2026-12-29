@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # the only part of samo that may see the keyboard, see linux/keys/src/main.rs. chgrp first, it takes setgid away
+    chgrp input /usr/lib/samo/samo-keys
+    chmod 2755 /usr/lib/samo/samo-keys
+    modprobe uinput 2>/dev/null || true
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --action=change /dev/uinput 2>/dev/null || true
+fi
