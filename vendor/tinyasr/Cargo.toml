@@ -17,3 +17,6 @@ c-api = []
 
 [dependencies]
 
+# samo: one unused field upstream would show a warning in every build
+[lints.rust]
+dead_code = "allow"

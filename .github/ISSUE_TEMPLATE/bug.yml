@@ -1,0 +1,36 @@
+name: Something does not work
+description: samo crashes, writes nothing, or writes it in the wrong place
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Dictations can be private. Leave out or change anything you don't want others to read.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open Notes
+        2. Hold Right Option and say ...
+        3. Let go
+  - type: input
+    id: system
+    attributes:
+      label: Computer and system
+      placeholder: "MacBook Air M2, macOS 26.1, or Ubuntu 24.04 with GNOME on Wayland"
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App you were dictating into
+      placeholder: "Slack, Firefox, Terminal"
+  - type: input
+    id: version
+    attributes:
+      label: samo version
+      description: On the Mac, "About samo" in the menu. On Linux, `dpkg -s samo | grep Version`.

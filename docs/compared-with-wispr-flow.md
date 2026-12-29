@@ -1,8 +1,10 @@
 # samo compared with Wispr Flow
 
-Checked on 27 December 2026. What Wispr Flow does comes from its own help pages and blog, linked below. We have not run Wispr Flow, so nothing here is a side-by-side test. samo's numbers were measured on an M2 Mac.
+[Wispr Flow](https://wisprflow.ai) is a commercial dictation app. This page says where we think each one is ahead, and samo is not ahead everywhere.
 
-**Measured** means we timed samo. **Design** means a judgment that somebody using both should confirm.
+Checked on 27 December 2026. What Wispr Flow does comes from its own help pages and blog, linked below. We have not run Wispr Flow, so nothing here is a side-by-side test. samo's numbers were measured on an M2 Mac, and its column describes the Mac app.
+
+"Design" in the last column means a judgment that somebody using both should confirm.
 
 | Part | Wispr Flow | samo | Who is ahead |
 | --- | --- | --- | --- |
@@ -22,15 +24,11 @@ Checked on 27 December 2026. What Wispr Flow does comes from its own help pages 
 | Grammar repair | On by default | Optional, macOS's own model, 0.5 s. In our one test it left "the tests they fail" as it was | Wispr Flow |
 | Editing by voice | Paid plans | Built, needs Apple Intelligence, not tried yet | Open |
 | Accuracy | No comparable figure | tinyasr reports 7.8% wrong words in English (FLEURS) | Unknown |
-| Languages | Says 100+ | 75 | Wispr Flow |
-| Memory | Recommends 8 GB of RAM. Reviews by competitors claim about 800 MB used | 94 MB measured | samo, theirs unconfirmed |
+| Languages | Says 100+ | 73, some in several scripts or dialects | Wispr Flow |
+| Memory | Recommends 8 GB of RAM. We have no figure for what it uses | 94 MB measured | Unknown |
 | Disk | About 500 MB free ([help](https://docs.wisprflow.ai/articles/1036674442-supported-devices-and-system-requirements)) | 3.2 MB app, 81 MB models for two language packs | samo |
-| Other devices | Windows, Linux, iPhone, iPad, Android | Mac only | Wispr Flow |
+| Other devices | Windows, Linux, iPhone, iPad, Android | Mac, and Linux with [fewer features](using-samo.md#what-the-linux-version-cant-do-yet) | Wispr Flow |
 
-## Next, in order of what it would change
+Wispr Flow is a trademark of its owner. samo has no connection to it.
 
-1. Time real dictations from letting go to text. samo records this for each one and shows the middle value on its home screen.
-2. Better grammar repair, from a better prompt or another small local model.
-3. A test set of our own voices, in every language we use, to know the accuracy.
-
-Sources: [hands-free](https://docs.wisprflow.ai/articles/6391241694-use-flow-hands-free), [Auto Cleanup](https://docs.wisprflow.ai/articles/4283510616-auto-cleanup-control-how-much-flow-edits-your-dictation-beta), [Context Awareness](https://docs.wisprflow.ai/articles/4678293671-feature-context-awareness), [Flow Bar](https://docs.wisprflow.ai/articles/1790396454-move-and-dock-the-flow-bar-on-desktop), [pasting](https://docs.wisprflow.ai/articles/7971211038-fix-text-not-pasting-after-dictation), [Command Mode](https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode), [app overview](https://docs.wisprflow.ai/articles/5096240724-navigating-the-wispr-flow-app-desktop-ios-and-android), [features](https://wisprflow.ai/features), [memory claim, by a competitor](https://spokenly.app/blog/wispr-flow-review).
+Sources: [hands-free](https://docs.wisprflow.ai/articles/6391241694-use-flow-hands-free), [Auto Cleanup](https://docs.wisprflow.ai/articles/4283510616-auto-cleanup-control-how-much-flow-edits-your-dictation-beta), [Context Awareness](https://docs.wisprflow.ai/articles/4678293671-feature-context-awareness), [Flow Bar](https://docs.wisprflow.ai/articles/1790396454-move-and-dock-the-flow-bar-on-desktop), [pasting](https://docs.wisprflow.ai/articles/7971211038-fix-text-not-pasting-after-dictation), [Command Mode](https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode), [app overview](https://docs.wisprflow.ai/articles/5096240724-navigating-the-wispr-flow-app-desktop-ios-and-android), [features](https://wisprflow.ai/features).

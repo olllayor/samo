@@ -1,0 +1,25 @@
+name: samo hears the wrong words
+description: A language, a name or an accent that is recognized badly
+labels: [recognition]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language, and the languages switched on in Settings
+      placeholder: "Uzbek (Latin). Switched on: English, Uzbek (Latin)"
+    validations:
+      required: true
+  - type: textarea
+    id: words
+    attributes:
+      label: What you said, and what samo wrote
+      placeholder: |
+        Said:
+        Wrote:
+    validations:
+      required: true
+  - type: input
+    id: microphone
+    attributes:
+      label: Microphone
+      placeholder: "built in, or a Bluetooth headset"

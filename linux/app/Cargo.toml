@@ -3,7 +3,9 @@ name = "samo-linux"
 description = "samo for the Linux desktop"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "samo"

@@ -1,0 +1,2 @@
+# The code is laid out by hand, up to 120 characters a line. This keeps editors from reformatting whole files on save.
+disable_all_formatting = true

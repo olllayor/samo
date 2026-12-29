@@ -1,0 +1,60 @@
+# Builds and tests samo on Linux and on the Mac for every pull request and every change to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.92" # the oldest version samo supports, see rust-version in Cargo.toml
+
+jobs:
+  linux:
+    name: Speech core and Linux app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust and the libraries
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy
+          rustup default "$RUST"
+          sudo apt-get update -q
+          sudo apt-get install -y -q dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev
+      - uses: actions/cache@v5
+        with:
+          path: models
+          key: models-${{ hashFiles('core/src/catalog.rs') }}
+      - run: scripts/fetch-models.sh en ru uz-Latn
+      - run: cargo clippy --release --workspace --all-targets -- -D warnings
+      - run: cargo test --release
+      - run: cargo test --release -p samo-linux -p samo-keys
+      - run: scripts/build-deb.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: samo-deb
+          path: dist/*.deb
+
+  mac:
+    name: Mac app
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - run: scripts/build-app.sh --test
+      - name: Draw the screens
+        run: dist/samo.app/Contents/MacOS/Samo --snapshots screens
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: screens
