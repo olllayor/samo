@@ -10,7 +10,7 @@ struct Pack: Decodable, Identifiable {
     var languages: [Language]
 }
 
-/// The language models: what exists, and downloading what is missing. This is the only code that uses the network.
+/// The language models: what exists, and downloading what is missing. Only this and Usage.swift use the network.
 final class ModelStore: ObservableObject {
     private struct Catalog: Decodable { var shared, packs: [Pack] }
 

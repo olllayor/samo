@@ -110,6 +110,18 @@ struct SettingsView: View {
             } footer: {
                 Footnote("Only the text, in a file on this Mac. Your voice is never saved.")
             }
+
+            if Usage.url != nil {
+                Section {
+                    Toggle("Count me as a user", isOn: Binding(
+                        get: { settings.value.countUse == true }, set: { settings.value.countUse = $0 }
+                    ))
+                } header: {
+                    Text("Usage")
+                } footer: {
+                    Footnote("Once a day at most, samo sends that it was used, with a random number, its version and the version of macOS. Never what you say or write.")
+                }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

@@ -1,4 +1,4 @@
-//! What samo keeps on disk: settings, and the text of past dictations. Never the audio.
+//! What samo keeps on disk: settings, the text of past dictations, and what the usage count needs. Never the audio.
 
 use std::fs;
 use std::io::{self, Write};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 
 use crate::keys::Key;
+use crate::usage::Record;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Replacement {
@@ -37,6 +38,8 @@ pub struct Settings {
     pub replacements: Vec<Replacement>,
     /// 0: only until samo quits.
     pub history_days: u32,
+    /// Count this user, see `usage`. None: they have not answered yet.
+    pub count_use: Option<bool>,
 }
 
 impl Default for Settings {
@@ -54,6 +57,7 @@ impl Default for Settings {
             vocabulary: vec![],
             replacements: vec![],
             history_days: 30,
+            count_use: None,
         }
     }
 }
@@ -164,7 +168,7 @@ impl History {
             self.items.retain(|d| d.time >= oldest);
         }
         let done = if self.days == 0 || self.items.is_empty() {
-            fs::remove_file(&self.file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+            remove(&self.file)
         } else {
             write(&self.file, &self.items)
         };
@@ -188,6 +192,26 @@ pub fn models_dir() -> PathBuf {
 
 fn settings_file() -> PathBuf {
     glib::user_config_dir().join("samo/settings.json")
+}
+
+fn usage_file() -> PathBuf {
+    data_dir().join("usage.json")
+}
+
+pub fn load_usage() -> Option<Record> {
+    read(&usage_file())
+}
+
+/// None forgets it.
+pub fn save_usage(record: Option<&Record>) -> io::Result<()> {
+    match record {
+        Some(r) => write(&usage_file(), r),
+        None => remove(&usage_file()),
+    }
+}
+
+fn remove(file: &Path) -> io::Result<()> {
+    fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
 }
 
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {

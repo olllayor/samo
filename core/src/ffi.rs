@@ -168,6 +168,26 @@ pub unsafe extern "C" fn samo_is_faithful(said: *const c_char, polished: *const 
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn samo_usage_url() -> *mut c_char {
+    crate::usage::url().map_or(std::ptr::null_mut(), give)
+}
+
+/// # Safety
+/// The strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_message(
+    id: *const c_char,
+    first: bool,
+    now: *const c_char,
+    system: *const c_char,
+) -> *mut c_char {
+    match unsafe { (string(id), string(now), string(system)) } {
+        (Some(id), Some(now), Some(system)) => give(crate::usage::message(&id, first, &now, &system)),
+        _ => std::ptr::null_mut(),
+    }
+}
+
 /// # Safety
 /// `s` is NULL or a string returned by this API, not used afterwards.
 #[unsafe(no_mangle)]

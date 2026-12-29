@@ -12,6 +12,7 @@ use crate::keys::{Action, KeyEvent, Keys, Logic};
 use crate::models::{self, Downloads};
 use crate::recorder::{self, Recording};
 use crate::store::{Dictation, History, Settings, now};
+use crate::usage::Usage;
 use crate::window::{State, Ui};
 use crate::{Msg, Outbox};
 
@@ -58,6 +59,7 @@ pub struct Controller {
     bar: Bar,
     board: Pasteboard,
     downloads: Downloads,
+    usage: Usage,
     keys: Option<Keys>,
     logic: Logic,
     phase: Phase,
@@ -86,6 +88,7 @@ impl Controller {
             bar: Bar::start(out.clone(), settings.bar_on_top),
             board: Pasteboard::start(out.clone()),
             downloads: Downloads::new(out.clone()),
+            usage: Usage::load(out.clone()),
             keys: None,
             logic: Logic::default(),
             phase: Phase::Idle,
@@ -104,6 +107,7 @@ impl Controller {
         };
         c.engine.configure(c.settings.engine_config());
         c.start_keys();
+        c.usage.allow(c.settings.count_use == Some(true));
         c.ui.show_history(&c.history.items);
         c.refresh();
         c
@@ -176,6 +180,7 @@ impl Controller {
                 self.refresh();
             }
             Msg::Bar(click) => self.clicked(click),
+            Msg::UsageSent { id, day } => self.usage.sent(&id, day),
             Msg::Edit(edit) => {
                 let mut new = self.settings.clone();
                 edit(&mut new);
@@ -222,6 +227,7 @@ impl Controller {
             self.history.keep(self.settings.history_days);
             self.ui.show_history(&self.history.items);
         }
+        self.usage.allow(self.settings.count_use == Some(true));
         self.bar.place(self.settings.bar_on_top);
         if !old.same_for_engine(&self.settings) {
             self.engine.configure(self.settings.engine_config());
@@ -493,6 +499,7 @@ impl Controller {
     fn remember(&mut self, mut d: Dictation) {
         d.text = d.text.trim().to_string();
         self.history.add(d);
+        self.usage.used();
         self.ui.show_history(&self.history.items);
     }
 

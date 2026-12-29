@@ -51,6 +51,8 @@ pub struct Ui {
     key: gtk::Label,
     stats: gtk::Label,
     offer: adw::ActionRow,
+    ask_to_count: adw::ActionRow,
+    count: adw::SwitchRow,
     status: adw::ActionRow,
     status_group: adw::PreferencesGroup,
     again: gtk::Button,
@@ -107,6 +109,17 @@ impl Ui {
         let status_group = adw::PreferencesGroup::new();
         status_group.add(&status);
         status_group.add(&offer);
+        let ask_to_count = adw::ActionRow::builder()
+            .title("May samo count you as a user?")
+            .subtitle("It would tell us once a day that it was used, never what you say or write.")
+            .build();
+        let no = gtk::Button::builder().label("No").valign(gtk::Align::Center).build();
+        let yes = gtk::Button::builder().label("Yes").valign(gtk::Align::Center).build();
+        ask_to_count.add_suffix(&no);
+        ask_to_count.add_suffix(&yes);
+        edit_on_click(&no, &out, |s| s.count_use = Some(false));
+        edit_on_click(&yes, &out, |s| s.count_use = Some(true));
+        status_group.add(&ask_to_count);
 
         let history = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -273,6 +286,14 @@ impl Ui {
         page.add(&bar);
         page.add(&writing);
         page.add(&past);
+        let usage = adw::PreferencesGroup::builder()
+            .title("Usage")
+            .description("Once a day at most, samo sends that it was used, with a random number, its version and the version of your system. Never what you say or write.")
+            .visible(samo_core::usage::url().is_some())
+            .build();
+        let count = switch("Count me as a user", "", settings.count_use == Some(true), &out, |s, on| s.count_use = Some(on));
+        usage.add(&count);
+        page.add(&usage);
         pages.add_titled_with_icon(&page, Some("settings"), "Settings", "emblem-system-symbolic");
 
         // the frame around the pages
@@ -310,6 +331,8 @@ impl Ui {
             key,
             stats,
             offer,
+            ask_to_count,
+            count,
             status,
             status_group,
             again,
@@ -352,7 +375,12 @@ impl Ui {
             self.offer.set_title(&glib::markup_escape_text(&format!("You also speak {}. Add it?", models::name(code))));
         }
         self.offer.set_visible(settings.language_offer.is_some());
-        self.status_group.set_visible(!title.is_empty() || settings.language_offer.is_some());
+        let ask = settings.count_use.is_none() && samo_core::usage::url().is_some();
+        self.ask_to_count.set_visible(ask);
+        if let Some(on) = settings.count_use {
+            self.count.set_active(on); // it may have been answered on the home page
+        }
+        self.status_group.set_visible(!title.is_empty() || settings.language_offer.is_some() || ask);
 
         let old = self.shown.replace(Some(settings.clone()));
         if old.as_ref().is_none_or(|o| o.languages != settings.languages) {

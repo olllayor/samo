@@ -244,6 +244,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if controller.isSetUp, models.progress == nil, models.problem == nil { howTo } else { trouble }
                     if let code = settings.value.languageOffer { offer(code) }
+                    if settings.value.countUse == nil, Usage.url != nil { askToCount }
                     if !history.items.isEmpty { numbers }
                 }
                 .padding(.vertical, 8)
@@ -286,6 +287,19 @@ struct HomeView: View {
             Spacer()
             Button("No thanks") { settings.value.languageOffer = nil }
             Button("Add") { controller.add(language: code) }.buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var askToCount: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("May samo count you as a user?").font(.title3)
+                Text("It would tell us once a day that it was used, never what you say or write.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("No thanks") { settings.value.countUse = false }
+            Button("Yes") { settings.value.countUse = true }
         }
     }
 

@@ -1,4 +1,4 @@
-//! Downloads the language models. This is the only code that uses the network.
+//! Downloads the language models. Only this and `usage` use the network.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -78,6 +78,17 @@ fn install(
 
 const REPLACED: &str = "replaced by another download";
 
+pub fn agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let config = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_connect(Some(std::time::Duration::from_secs(20)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
+        .timeout_recv_body(Some(std::time::Duration::from_secs(30 * 60)))
+        .build();
+    ureq::Agent::new_with_config(config)
+}
+
 /// Reads no more than `size`. Whether it is the right file shows in its checksum.
 fn fetch(
     url: &str,
@@ -86,14 +97,7 @@ fn fetch(
     current: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), String> {
-    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    let config = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_connect(Some(std::time::Duration::from_secs(20)))
-        .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .timeout_recv_body(Some(std::time::Duration::from_secs(30 * 60)))
-        .build();
-    let mut answer = ureq::Agent::new_with_config(config).get(url).call().map_err(|e| e.to_string())?;
+    let mut answer = agent().get(url).call().map_err(|e| e.to_string())?;
     let mut body = answer.body_mut().as_reader().take(size);
     let mut out = File::create(file).map_err(|e| e.to_string())?;
     let (mut buffer, mut written) = (vec![0; 128 * 1024], 0);

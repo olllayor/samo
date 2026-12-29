@@ -51,6 +51,11 @@ char *samo_corrections(const char *old, const char *now, const char *dictated);
 /* Whether a language model's polished version still says what was said. */
 bool samo_is_faithful(const char *said, const char *polished);
 
+/* Where to send the daily usage message, NULL if this copy of samo can't count. */
+char *samo_usage_url(void);
+/* The message as JSON. See core/src/usage.rs. */
+char *samo_usage_message(const char *id, bool first, const char *now, const char *system);
+
 void samo_string_free(char *s);
 
 #endif

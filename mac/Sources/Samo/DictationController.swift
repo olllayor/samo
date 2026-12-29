@@ -55,6 +55,7 @@ final class DictationController: ObservableObject {
     private let sounds = Sounds()
     private let panel = PanelController()
     private let watcher = CorrectionWatcher()
+    private let usage = Usage()
     private var engine: SpeechEngine!
     private var lastID: UInt64 = 0
     private var take: Take?
@@ -136,6 +137,7 @@ final class DictationController: ObservableObject {
         panel.model.spot = s.spot
         panel.model.keySymbol = s.key.symbol
         history.keep(days: s.historyDays)
+        usage.allow(s.countUse == true)
     }
 
     /// Only what the engine uses, so that switching sounds off does not load the models again.
@@ -369,6 +371,7 @@ final class DictationController: ObservableObject {
             history.add(.init(
                 text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: result.language,
                 seconds: result.seconds, wait: now - (done.released ?? now), app: done.app))
+            usage.used()
         }
     }
 

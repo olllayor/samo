@@ -10,6 +10,7 @@ mod keys;
 mod models;
 mod recorder;
 mod store;
+mod usage;
 mod window;
 
 use std::cell::RefCell;
@@ -37,6 +38,7 @@ pub enum Msg {
     Download(f64),
     Downloaded(Result<(), String>),
     Bar(bar::Click),
+    UsageSent { id: String, day: Option<String> },
     // from the window
     Edit(Box<dyn FnOnce(&mut Settings) + Send>),
     Copy(String),
