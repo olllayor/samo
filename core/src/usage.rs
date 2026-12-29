@@ -56,8 +56,8 @@ struct Record {
     steps: BTreeMap<String, bool>,
     /// Days that were not told yet.
     days: BTreeMap<String, Day>,
-    /// samo is open, or ended without saying so.
-    open: bool,
+    /// The process id of the samo that is open, or ended without saying so. 0: it ended well.
+    open: u32,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -92,20 +92,23 @@ pub struct Usage {
 impl Usage {
     /// `alone`: no other copy of samo was running a moment ago, so if the file says that samo is open, it did not end well.
     pub fn open(file: PathBuf, alone: bool) -> Usage {
-        let record = fs::read(&file).ok().and_then(|data| serde_json::from_slice::<Record>(&data).ok());
-        let was_open = record.as_ref().is_some_and(|r| r.open);
+        let record = read(&file);
+        let was_open = record.as_ref().is_some_and(|r| r.open != 0);
         let inner = Inner { record, sending: None, wait_until: None, doing: "freezesIdle" };
         let usage = Usage { file, inner: Mutex::new(inner) };
         if was_open && alone {
             usage.count("unexpectedQuits");
         }
-        usage.edit(|r| r.open = true);
+        usage.edit(|r| r.open = std::process::id());
         usage
     }
 
     /// samo ends as it should.
     pub fn close(&self) {
-        self.edit(|r| r.open = false);
+        // after an update the new samo may have taken over the file already
+        if read(&self.file).is_some_and(|r| r.open == std::process::id()) {
+            self.edit(|r| r.open = 0);
+        }
     }
 
     /// The user's answer. Without a yes, everything is forgotten.
@@ -113,7 +116,7 @@ impl Usage {
         let mut inner = self.lock();
         if yes && inner.record.is_none() && url().is_some() {
             let id = random_id();
-            inner.record = id.map(|id| Record { id, open: true, ..Record::default() });
+            inner.record = id.map(|id| Record { id, open: std::process::id(), ..Record::default() });
             self.save(&inner);
         } else if !yes && inner.record.take().is_some() {
             self.save(&inner);
@@ -213,10 +216,13 @@ impl Usage {
         for step in &steps {
             tell(&format!("Setup.{step}Done"), now, &none);
         }
-        let used_today = r.days.get(today).is_some_and(|d| d.counts.contains_key("dictations"));
-        let used = (used_today && r.told != today).then(|| today.to_string());
-        if used.is_some() {
-            tell("App.usedToday", now, &none);
+        let mut used = None;
+        for (d, day) in &r.days {
+            // earlier days are left when there was no internet
+            if *d > r.told && day.counts.contains_key("dictations") {
+                tell("App.usedToday", &day.last, &none);
+                used = Some(d.clone());
+            }
         }
         let days: Vec<_> = r.days.keys().filter(|d| d.as_str() < today).cloned().collect();
         for d in &days {
@@ -272,6 +278,10 @@ impl Usage {
             eprintln!("samo: {}: {e}", self.file.display());
         }
     }
+}
+
+fn read(file: &Path) -> Option<Record> {
+    serde_json::from_slice(&fs::read(file).ok()?).ok()
 }
 
 /// Never half written, and only this user can read it.
@@ -399,6 +409,36 @@ mod tests {
         assert!(next(&u, MONDAY).is_empty()); // not at once
         u.lock().wait_until = None;
         assert_eq!(next(&u, MONDAY).len(), 1);
+        fs::remove_file(f).unwrap();
+    }
+
+    #[test]
+    fn days_without_internet_are_told_later() {
+        let f = file("offline");
+        let u = Usage::open(f.clone(), true);
+        u.allow(true);
+        next(&u, MONDAY);
+        u.sent(true);
+        u.count_at("dictations", MONDAY);
+        u.count_at("dictations", TUESDAY);
+        let events = next(&u, TUESDAY);
+        assert_eq!(kinds(&events), ["Setup.dictationDone", "App.usedToday", "App.usedToday", "App.dayDone"]);
+        assert_eq!((&events[1]["receivedAt"], &events[2]["receivedAt"]), (&json!(MONDAY), &json!(TUESDAY)));
+        u.sent(true);
+        assert!(next(&u, TUESDAY).is_empty());
+        fs::remove_file(f).unwrap();
+    }
+
+    #[test]
+    fn an_old_copy_does_not_close_a_new_one() {
+        let f = file("takeover");
+        let old = Usage::open(f.clone(), true);
+        old.allow(true);
+        let mut new = read(&f).unwrap();
+        new.open += 1; // another process
+        write(&f, &new).unwrap();
+        old.close();
+        assert_eq!(read(&f).unwrap().open, new.open);
         fs::remove_file(f).unwrap();
     }
 

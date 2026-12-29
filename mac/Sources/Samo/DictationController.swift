@@ -198,7 +198,7 @@ final class DictationController: ObservableObject {
         if microphoneAllowed { usage.step("microphone") }
         if accessibilityAllowed { usage.step("accessibility") }
         if engineReady { usage.step("language") }
-        usage.send()
+        if settings.value.countUse == true { usage.send() } // a no reaches `usage` a moment later
     }
 
     // MARK: Dictation

@@ -12,7 +12,7 @@ Free voice dictation for macOS and Linux that runs on your own computer.</p>
 </p>
 
 - **Your voice stays with you.** Speech is recognized on your computer. samo has no account, and it never saves the audio. It asks whether it may share how much it is used and when it fails, and [sends nothing](docs/privacy.md#helping-to-make-samo-better) if you say no.
-- **It works offline.** The first start downloads the models for your language, about 40 MB. After that samo needs no internet.
+- **It works offline.** The first start downloads the models for your language, about 40 MB. After that, dictating needs no internet.
 - **It is quick.** samo recognizes your speech while you talk, so a long dictation finishes about as fast as a short one.
 - **It speaks more than 70 languages.** Switch on the ones you use, and samo hears which one you are speaking. [See the list](docs/using-samo.md#all-languages).
 

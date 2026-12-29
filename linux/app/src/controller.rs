@@ -183,6 +183,7 @@ impl Controller {
             Msg::ClipboardSet(Err(e)) => {
                 if let Some(d) = self.pasting.take() {
                     self.set_phase(Phase::Idle);
+                    self.usage.count("copiedInstead");
                     self.board.give_back(); // it may have taken half of it
                     self.remember(d);
                     self.bar.message(&format!("The text is in samo's window. The clipboard did not take it: {e}"), None, 5.0);
