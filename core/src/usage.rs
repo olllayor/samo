@@ -5,8 +5,8 @@ use serde_json::json;
 
 /// From https://dashboard.telemetrydeck.com. They only say where the counts belong, so they need not be secret.
 /// While one is empty, samo neither asks nor sends.
-const APP_ID: &str = "";
-const NAMESPACE: &str = "";
+const APP_ID: &str = "F2FAAD37-9676-4142-93E7-C62214FEE639";
+const NAMESPACE: &str = "com.samo";
 
 /// Where to send it, if this copy of samo can count at all.
 pub fn url() -> Option<String> {
