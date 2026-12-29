@@ -33,9 +33,9 @@ If you say yes, samo counts on your computer and sends short messages to [Teleme
 | `dictations`, `handsFree`, `voiceEdits`, `pastedAgain` | How often you dictated, did so without holding the key, changed text by voice, or pasted the last dictation again |
 | `cancelled`, `nothingHeard` | Dictations you cancelled, or in which samo heard no speech |
 | `slowResults` | Texts that took more than a second |
-| `freezesIdle`, `freezesListening`, `freezesWriting` | How often samo did not react for two seconds, and what it was doing |
+| `freezesIdle`, `freezesListening`, `freezesWriting` | How often samo did not react for two seconds or longer, and what it was doing |
 | `unexpectedQuits` | How often it crashed or was forced to quit |
-| `microphoneFailures`, `recognitionFailures`, `downloadFailures` | What went wrong |
+| `microphoneFailures`, `recognitionFailures`, `voiceEditFailures`, `downloadFailures` | What went wrong |
 | `copiedInstead` | Texts that samo could not paste |
 
 Each message also has:

@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// Snapshots use it too, so that they show the real window.
-    static func fill(_ w: NSWindow, with view: some View, height: CGFloat = 620) {
+    static func fill(_ w: NSWindow, with view: some View, height: CGFloat = 720) {
         w.title = "samo" // before the content, which replaces it with the name of the page
         w.contentViewController = NSHostingController(rootView: view)
         w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]

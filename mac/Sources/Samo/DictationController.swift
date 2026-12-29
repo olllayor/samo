@@ -372,10 +372,12 @@ final class DictationController: ObservableObject {
             var dot = "" // the one left out before
             if done.edit {
                 guard !field.selection.isEmpty else {
+                    usage.count("voiceEditFailures")
                     fail(done.id, "Select some text first, then say how to change it")
                     return
                 }
                 guard let edited = await Polisher.edit(field.selection, instruction: result.text) else {
+                    usage.count("voiceEditFailures")
                     fail(done.id, "The text could not be changed")
                     return
                 }

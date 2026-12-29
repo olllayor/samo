@@ -21,12 +21,12 @@ const APP_ID: &str = "F2FAAD37-9676-4142-93E7-C62214FEE639";
 const NAMESPACE: &str = "com.samo";
 
 /// Everything that is counted. docs/privacy.md explains each: change both together.
-const COUNTS: [&str; 15] = [
+const COUNTS: [&str; 16] = [
     "dictations", "handsFree", "voiceEdits", "pastedAgain", "cancelled", "nothingHeard",
     "slowResults", // the text took more than a second
     "freezesIdle", "freezesListening", "freezesWriting", // samo did not react for two seconds
     "unexpectedQuits", // it crashed, was forced to quit, or the computer lost power
-    "microphoneFailures", "recognitionFailures", "downloadFailures",
+    "microphoneFailures", "recognitionFailures", "voiceEditFailures", "downloadFailures",
     "copiedInstead", // the text did not go into the app, for example because of a password field
 ];
 /// What a new user gets done, once each. The Mac has no "key", Linux no "microphone" and "accessibility".
@@ -232,22 +232,23 @@ impl Usage {
 
     /// Whether the message of `next` got through. If not, it is told again later.
     pub fn sent(&self, done: bool) {
-        let Some(s) = self.lock().sending.take() else { return };
+        let mut inner = self.lock(); // until the end, or `next` could tell the same again
+        let Some(s) = inner.sending.take() else { return };
         if !done {
-            self.lock().wait_until = Some(Instant::now() + PAUSE);
+            inner.wait_until = Some(Instant::now() + PAUSE);
             return;
         }
-        self.edit(|r| {
-            if r.id != s.id {
-                return; // the user said no and yes again in the meantime
-            }
-            r.installed = true;
-            r.told = s.used.unwrap_or(std::mem::take(&mut r.told));
-            for step in s.steps {
-                r.steps.insert(step, true);
-            }
-            r.days.retain(|d, _| !s.days.contains(d));
-        });
+        // another id: the user said no and yes again in the meantime
+        let Some(r) = inner.record.as_mut().filter(|r| r.id == s.id) else { return };
+        r.installed = true;
+        if let Some(day) = s.used {
+            r.told = day;
+        }
+        for step in s.steps {
+            r.steps.insert(step, true);
+        }
+        r.days.retain(|d, _| !s.days.contains(d));
+        self.save(&inner);
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
