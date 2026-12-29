@@ -38,6 +38,6 @@ It works on the Ubuntu release you build it on and on later ones, so build it on
 
 ## Before you publish
 
-- CI is green on `main`.
+- CI is green on `main`. Its run has both files under "Artifacts", built from exactly that commit, so you can publish those.
 - Install both packages on a real computer and dictate into two or three apps.
 - The source of exactly this version is public, under a tag such as `v0.1.0`. The license asks for that.

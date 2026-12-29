@@ -88,11 +88,11 @@ On a Mac, ⌃⌘V pastes the last dictation again.
 
 **The key does nothing.** Look at samo's Home page, which says what is missing. Most often it is the Accessibility permission, which lets samo notice the key and paste. You find it in System Settings, Privacy & Security, Accessibility.
 
-**The permission is on, but the key still does nothing.** This happens after you build samo again, because macOS takes the new build for a different app. Remove samo from the Accessibility list with the minus button, then allow it again. [Contributing](../CONTRIBUTING.md#building-the-mac-app) tells you how to avoid this.
+**The permission is on, but the key still does nothing.** This happens after an update or a new build, because macOS takes it for a different app. Remove samo from the Accessibility list with the minus button, then allow it again. [Contributing](../CONTRIBUTING.md#building-the-mac-app) tells you how to avoid this.
 
 **The Fn key also opens the emoji picker.** In System Settings, Keyboard, set "Press 🌐 key to" to "Do Nothing".
 
-**macOS doesn't let you open samo.** This happens with a copy built on another Mac, because Apple has not checked it. If you trust where it came from, try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway. Apple [explains the steps and the risk](https://support.apple.com/en-us/102445).
+**macOS doesn't let you open samo.** samo is not registered with Apple, so Apple has not checked it. If you trust the copy you have, try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway. Apple [explains the steps and the risk](https://support.apple.com/en-us/102445).
 
 **You see "A password field is active. Copied instead."** samo does not paste while a password field is in use. Your text is on the clipboard, so paste it where you want it.
 

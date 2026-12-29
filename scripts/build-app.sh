@@ -22,6 +22,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp mac/.build/release/Samo "$app/Contents/MacOS/Samo"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+scripts/licenses.py "$(rustc -vV | sed -n 's/^host: //p')" samo-core > "$app/Contents/Resources/Libraries.txt"
 iconutil --convert icns --output "$app/Contents/Resources/samo.icns" mac/icon/samo.iconset
 plutil -replace CFBundleVersion -string "$(git rev-list --count HEAD)" "$app/Contents/Info.plist"
 sign=(--sign -)

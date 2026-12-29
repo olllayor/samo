@@ -22,37 +22,40 @@ samo is young (version 0.1.0). The Linux version has so far only been tested in 
 
 ## Install
 
-There are no ready-made downloads yet, so you build samo yourself. It takes a few commands and some minutes. You need Rust 1.92 or later, which you get from [rustup.rs](https://rustup.rs).
+Download samo from the [newest release](https://github.com/olllayor/samo/releases/latest).
 
-Get the code first:
+### On a Mac
+
+You need macOS 14 or later and an Apple silicon Mac (M1 or newer).
+
+1. Download the `.dmg` file, open it, and drag samo to Applications.
+2. Open samo. macOS says it can't check it, because samo is not registered with Apple yet.
+3. Go to System Settings, Privacy & Security, scroll down, and click **Open Anyway**. You do this only once. Apple [explains the steps and the risk](https://support.apple.com/en-us/102445).
+
+samo then shows one page that asks for two permissions, downloads the language and lets you try a dictation.
+
+### On Linux
+
+You need Ubuntu 24.04 or later with GNOME, its standard desktop, on an Intel or AMD computer. Download the `.deb` file, then install it from the folder it is in:
+
+```bash
+sudo apt install ./samo_*_amd64.deb
+```
+
+Open samo from your apps once, and let it download the language.
+
+### Build it yourself
+
+You need [Rust](https://rustup.rs) 1.92 or later.
 
 ```bash
 git clone https://github.com/olllayor/samo.git
 cd samo
+scripts/build-app.sh --run      # on a Mac, after xcode-select --install
+scripts/build-deb.sh            # on Ubuntu, writes a package into dist/
 ```
 
-### On a Mac
-
-You need macOS 14 or later. samo is made on an Apple silicon Mac and has not been tried on an Intel one.
-
-```bash
-xcode-select --install          # Apple's build tools, if you don't have them
-scripts/build-app.sh --run      # builds dist/samo.app and opens it
-```
-
-Then move `dist/samo.app` to your Applications folder. The first time, samo shows one page that asks for two permissions, downloads the language and lets you try a dictation.
-
-### On Linux
-
-samo is made for Ubuntu 24.04 or later with GNOME, its standard desktop.
-
-```bash
-sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev
-scripts/build-deb.sh
-sudo apt install ./dist/samo_*.deb
-```
-
-Open samo from your apps once, and let it download the language.
+[Contributing](CONTRIBUTING.md) lists what Ubuntu needs for this, and explains the rest.
 
 ## Use it
 
