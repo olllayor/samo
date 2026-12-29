@@ -79,7 +79,8 @@ fn main() -> glib::ExitCode {
         let out = Outbox(tx);
         let settings = Settings::load();
         let ui = window::Ui::new(app, &settings, out.clone());
-        if !background {
+        // the second: after an update from a version that shared nothing, the user has to hear about it
+        if !background || (settings.share_use.is_none() && samo_core::usage::url().is_some()) {
             ui.window.present();
         }
         *window.borrow_mut() = Some(ui.window.clone());

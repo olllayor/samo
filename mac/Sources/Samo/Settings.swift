@@ -68,8 +68,10 @@ struct Settings: Codable, Equatable {
     /// Days to keep the text of dictations. 0: not at all.
     var historyDays = 30
     var setupDone = false
-    /// Count this user, see `Usage`. Nil: they have not answered yet.
-    var countUse: Bool?
+    /// Share how samo is used, see `Usage`. Nil: the user was not told about it yet, so nothing is shared.
+    var shareUse: Bool?
+    /// The user has seen the notice about it and closed it.
+    var knowsSharing = false
 
     init() {}
 
@@ -103,7 +105,8 @@ struct Settings: Codable, Equatable {
         replacements = read(.replacements, d.replacements)
         historyDays = read(.historyDays, d.historyDays)
         setupDone = read(.setupDone, d.setupDone)
-        countUse = read(.countUse, d.countUse)
+        shareUse = read(.shareUse, try? old.decode(Bool.self, forKey: .countUse))
+        knowsSharing = read(.knowsSharing, d.knowsSharing)
     }
 
     var spot: PanelSpot {
@@ -128,7 +131,7 @@ struct Settings: Codable, Equatable {
     }
 
     /// As version 0.1.0 of 27 December 2026 first saved them: `vocabulary` was one text with commas or line breaks.
-    private enum OldKeys: String, CodingKey { case spokenLineBreaks, vocabulary }
+    private enum OldKeys: String, CodingKey { case spokenLineBreaks, vocabulary, countUse }
 
     private static func words(in text: String) -> [String] {
         text.split { $0 == "," || $0.isNewline }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

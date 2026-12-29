@@ -17,7 +17,7 @@ use crate::{Msg, Outbox};
 /// More would make the window slow to open. They are all still in the file.
 const SHOWN: usize = 200;
 
-const HELPING: &str = "Shares how much samo is used, how far the setup got, and when it fails or freezes. Never what you say or write. <a href=\"https://github.com/olllayor/samo/blob/main/docs/privacy.md#helping-to-make-samo-better\">What is sent</a>";
+const SHARING: &str = "This shows us where people get stuck, and when samo fails or freezes. It never has what you say or write. <a href=\"https://github.com/olllayor/samo/blob/main/docs/privacy.md#usage-statistics\">What is shared</a>";
 
 /// What the window has to say about samo's parts.
 #[derive(Default)]
@@ -53,7 +53,7 @@ pub struct Ui {
     key: gtk::Label,
     stats: gtk::Label,
     offer: adw::ActionRow,
-    ask_to_count: adw::ActionRow,
+    sharing_notice: adw::ActionRow,
     count: adw::SwitchRow,
     status: adw::ActionRow,
     status_group: adw::PreferencesGroup,
@@ -111,19 +111,26 @@ impl Ui {
         let status_group = adw::PreferencesGroup::new();
         status_group.add(&status);
         status_group.add(&offer);
-        let ask_to_count = adw::ActionRow::builder()
-            .title("Help make samo better?")
-            .subtitle(HELPING)
+        let sharing_notice = adw::ActionRow::builder()
+            .title("samo shares how it is used")
+            .subtitle(SHARING)
             .subtitle_lines(0)
             .title_lines(0)
             .build();
-        let no = gtk::Button::builder().label("No").valign(gtk::Align::Center).build();
-        let yes = gtk::Button::builder().label("Share").valign(gtk::Align::Center).build();
-        ask_to_count.add_suffix(&no);
-        ask_to_count.add_suffix(&yes);
-        edit_on_click(&no, &out, |s| s.count_use = Some(false));
-        edit_on_click(&yes, &out, |s| s.count_use = Some(true));
-        status_group.add(&ask_to_count);
+        let off = gtk::Button::builder().label("Turn off").valign(gtk::Align::Center).build();
+        let ok = gtk::Button::builder().label("OK").valign(gtk::Align::Center).build();
+        sharing_notice.add_suffix(&off);
+        sharing_notice.add_suffix(&ok);
+        edit_on_click(&off, &out, |s| s.share_use = Some(false));
+        edit_on_click(&ok, &out, |s| s.knows_sharing = true);
+        // nothing is shared before this was on the screen
+        let o = out.clone();
+        sharing_notice.connect_map(move |_| {
+            o.send(Msg::Edit(Box::new(|s| {
+                s.share_use.get_or_insert(true);
+            })));
+        });
+        status_group.add(&sharing_notice);
 
         let history = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -292,10 +299,10 @@ impl Ui {
         page.add(&past);
         let usage = adw::PreferencesGroup::builder()
             .title("Usage")
-            .description(HELPING)
+            .description(SHARING)
             .visible(samo_core::usage::url().is_some())
             .build();
-        let count = switch("Help make samo better", "", settings.count_use == Some(true), &out, |s, on| s.count_use = Some(on));
+        let count = switch("Share how samo is used", "", settings.share_use == Some(true), &out, |s, on| s.share_use = Some(on));
         usage.add(&count);
         page.add(&usage);
         pages.add_titled_with_icon(&page, Some("settings"), "Settings", "emblem-system-symbolic");
@@ -335,7 +342,7 @@ impl Ui {
             key,
             stats,
             offer,
-            ask_to_count,
+            sharing_notice,
             count,
             status,
             status_group,
@@ -379,12 +386,12 @@ impl Ui {
             self.offer.set_title(&glib::markup_escape_text(&format!("You also speak {}. Add it?", models::name(code))));
         }
         self.offer.set_visible(settings.language_offer.is_some());
-        let ask = settings.count_use.is_none() && samo_core::usage::url().is_some();
-        self.ask_to_count.set_visible(ask);
-        if let Some(on) = settings.count_use {
-            self.count.set_active(on); // it may have been answered on the home page
+        let notice = !settings.knows_sharing && settings.share_use != Some(false) && samo_core::usage::url().is_some();
+        self.sharing_notice.set_visible(notice);
+        if let Some(on) = settings.share_use {
+            self.count.set_active(on); // it may have been turned off on the home page
         }
-        self.status_group.set_visible(!title.is_empty() || settings.language_offer.is_some() || ask);
+        self.status_group.set_visible(!title.is_empty() || settings.language_offer.is_some() || notice);
 
         let old = self.shown.replace(Some(settings.clone()));
         if old.as_ref().is_none_or(|o| o.languages != settings.languages) {
