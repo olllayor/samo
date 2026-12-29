@@ -10,7 +10,7 @@ enum Snapshots {
             let look = dark ? "dark" : "light"
             for page in MainView.Page.allCases {
                 // tall enough for all the settings
-                let height: CGFloat = page == .settings ? 1180 : 620
+                let height: CGFloat = page == .settings ? 1320 : 620
                 save(main(page), height: height, dark: dark, to: folder, "\(page.rawValue.lowercased())-\(look)")
             }
             save(setup(ready: false), dark: dark, to: folder, "setup-\(look)")
