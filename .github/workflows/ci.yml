@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the number of commits
       - name: Install Rust and the libraries
         run: |
           rustup toolchain install "$RUST" --profile minimal --component clippy
@@ -47,11 +49,18 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the number of commits
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST" --profile minimal
           rustup default "$RUST"
       - run: scripts/build-app.sh --test
+      - run: scripts/make-dmg.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: samo-dmg
+          path: dist/*.dmg
       - name: Draw the screens
         run: dist/samo.app/Contents/MacOS/Samo --snapshots screens
       - uses: actions/upload-artifact@v7

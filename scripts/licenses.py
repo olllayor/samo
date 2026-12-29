@@ -13,6 +13,8 @@ packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
 
 inside, todo = set(), [i for i in meta["workspace_members"] if packages[i]["name"] in roots]
+if not roots or len(todo) != len(roots):
+    sys.exit(f"not all of these are packages of samo: {roots}")
 while todo:
     i = todo.pop()
     if i not in inside:
