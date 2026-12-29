@@ -1508,14 +1508,14 @@ dependencies = [
 
 [[package]]
 name = "samo-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "samo-core",
 ]
 
 [[package]]
 name = "samo-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "serde",
@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "samo-keys"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "evdev",
  "nix",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "samo-linux"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "async-channel",
