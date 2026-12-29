@@ -20,6 +20,8 @@ install -Dm755 -s target/release/samo-keys "$root/usr/lib/samo/samo-keys"
 install -Dm644 linux/package/$id.desktop "$root/usr/share/applications/$id.desktop"
 install -Dm644 linux/package/70-samo.rules "$root/usr/lib/udev/rules.d/70-samo.rules"
 install -Dm644 LICENSE "$root/usr/share/doc/samo/copyright"
+scripts/licenses.py "$(rustc -vV | sed -n 's/^host: //p')" samo-linux samo-keys > "$work/licenses"
+install -Dm644 "$work/licenses" "$root/usr/share/doc/samo/libraries"
 install -d "$root/usr/lib/modules-load.d" && echo uinput > "$root/usr/lib/modules-load.d/samo.conf"
 for size in 16 32 128 256 512; do
   install -Dm644 mac/icon/samo.iconset/icon_${size}x$size.png "$root/usr/share/icons/hicolor/${size}x$size/apps/$id.png"
