@@ -5,8 +5,8 @@ samo listens to your microphone and watches for a key, so you should know exactl
 ## In short
 
 - Your voice is turned into text on your computer. The audio is never saved and never sent.
-- samo uses the internet for one thing: downloading language models.
-- There is no account, no usage statistics, no crash reports and no check for updates.
+- samo uses the internet to download language models. If you say yes when it asks, it also sends how much it is used and when it fails, never what you say.
+- There is no account, no check for updates, and samo never sends details of a crash.
 
 ## The microphone
 
@@ -18,12 +18,46 @@ Code: [`Recorder.swift`](../mac/Sources/Samo/Recorder.swift), [`recorder.rs`](..
 When you add a language, samo downloads its model from tinyasr's repository on GitHub, and checks that it is exactly the expected file. GitHub sees your IP address and which file you asked for, as with any download.
 Code: [`ModelStore.swift`](../mac/Sources/Samo/ModelStore.swift), [`models.rs`](../linux/app/src/models.rs), addresses and checksums in [`catalog.rs`](../core/src/catalog.rs)
 
+## Helping to make samo better
+
+We would like to know how many people use samo, where they get stuck, and when it fails. So samo asks you once, during the setup or on its Home page. Until you say yes, and if you say no, it counts nothing and sends nothing. You can change your answer in Settings, under Usage.
+
+If you say yes, samo counts on your computer and sends short messages to [TelemetryDeck](https://telemetrydeck.com), a company that does this for app makers:
+
+- once: that there is a new user, and each step of the setup when you have done it (microphone, Accessibility, key, language, first dictation)
+- on a day you dictate: that samo was used today
+- when a day is over: the totals of that day, from the list below
+
+| Total of the day | What it counts |
+| --- | --- |
+| `dictations`, `handsFree`, `voiceEdits`, `pastedAgain` | How often you dictated, did so without holding the key, changed text by voice, or pasted the last dictation again |
+| `cancelled`, `nothingHeard` | Dictations you cancelled, or in which samo heard no speech |
+| `slowResults` | Texts that took more than a second |
+| `freezesIdle`, `freezesListening`, `freezesWriting` | How often samo did not react for at least two seconds, and what it was doing. Freezes under four seconds can be missed |
+| `unexpectedQuits` | How often it crashed, was forced to quit, or the computer lost power while it was open |
+| `microphoneFailures`, `recognitionFailures`, `voiceEditFailures`, `downloadFailures` | What went wrong |
+| `copiedInstead` | Texts that samo could not paste |
+
+Each message also has:
+
+- a random number, made when you said yes, so that the same copy of samo is not counted twice. If you switch sharing off and on again, you get a new one
+- the time
+- samo's version, and the name and version of your system, such as macOS 15.2
+- the country in your system's region setting. samo does not look up where you are
+- the name of our account at TelemetryDeck, and whether it is a test by a developer
+
+It never has your words, your sound, your languages, the names of apps you use, or the text of an error. TelemetryDeck sees your IP address, as any server you connect to does. It says that it [scrambles the random number again](https://docs.telemetrydeck.com/articles/anonymization-how-it-works/) before storing it.
+
+If you switch it off, samo sends nothing more, and deletes the number and what it counted. What was sent before stays there.
+Code: everything that is counted and sent is in [`usage.rs`](../core/src/usage.rs), the sending in [`Usage.swift`](../mac/Sources/Samo/Usage.swift) and [`usage.rs`](../linux/app/src/usage.rs)
+
 ## What is stored
 
 | What | Mac | Linux |
 | --- | --- | --- |
 | Text of past dictations, for 30 days unless you choose otherwise, in a file only your user account can read | `~/Library/Application Support/samo/history.json` | `~/.local/share/samo/history.json` |
 | Language models | `~/Library/Application Support/samo/models` | `~/.local/share/samo/models` |
+| The random number, the setup steps you have done, the last day that was reported, and what was counted and not sent yet, only if you said yes to sharing it | `~/Library/Application Support/samo/usage.json` | `~/.local/share/samo/usage.json` |
 | Settings, with your names and replacements | macOS preferences, `io.github.olllayor.samo` | `~/.config/samo/settings.json` |
 
 These files are not encrypted. Other programs that run under your account can read them, as they can most of your files. If you dictate things that should not stay on disk, set "Keep dictations" to "Not at all".

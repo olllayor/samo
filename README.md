@@ -11,8 +11,8 @@ Free voice dictation for macOS and Linux that runs on your own computer.</p>
   <img src="docs/screens/panel-text.png" width="520" alt="The bar samo shows while you speak: the words heard so far, with a sound meter below">
 </p>
 
-- **Your voice stays with you.** Speech is recognized on your computer. samo has no account and no server, and it never saves the audio.
-- **It works offline.** The first start downloads the models for your language, about 40 MB. After that samo needs no internet.
+- **Your voice stays with you.** Speech is recognized on your computer. samo has no account, and it never saves the audio. It asks whether it may share how much it is used and when it fails, and [sends nothing](docs/privacy.md#helping-to-make-samo-better) if you say no.
+- **It works offline.** The first start downloads the models for your language, about 40 MB. After that, dictating needs no internet.
 - **It is quick.** samo recognizes your speech while you talk, so a long dictation finishes about as fast as a short one.
 - **It speaks more than 70 languages.** Switch on the ones you use, and samo hears which one you are speaking. [See the list](docs/using-samo.md#all-languages).
 
@@ -82,7 +82,7 @@ You can pick another key, add languages, and teach samo names in its window. [Th
 | Page | What it tells you |
 | --- | --- |
 | [Using samo](docs/using-samo.md) | Every feature and setting, all languages, fixing problems, removing samo |
-| [Privacy](docs/privacy.md) | What samo hears, reads, stores and downloads, and the permissions it needs |
+| [Privacy](docs/privacy.md) | What samo hears, reads, stores, downloads and sends, and the permissions it needs |
 | [How samo works](docs/how-it-works.md) | The path from your voice to the text, and where to find each part in the code |
 | [Contributing](CONTRIBUTING.md) | Building, testing and changing samo |
 | [samo and Wispr Flow](docs/compared-with-wispr-flow.md) | Where each one is ahead, with sources |

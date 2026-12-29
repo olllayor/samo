@@ -110,6 +110,18 @@ struct SettingsView: View {
             } footer: {
                 Footnote("Only the text, in a file on this Mac. Your voice is never saved.")
             }
+
+            if Usage.url != nil {
+                Section {
+                    Toggle("Help make samo better", isOn: Binding(
+                        get: { settings.value.countUse == true }, set: { settings.value.countUse = $0 }
+                    ))
+                } header: {
+                    Text("Usage")
+                } footer: {
+                    Footnote("Shares how much samo is used, how far the setup got, and when it fails or freezes, with a random number, the region of this Mac, and the versions of samo and macOS. Never what you say or write, or in which apps.")
+                }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

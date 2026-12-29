@@ -3,6 +3,7 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 
+use crate::usage::Usage;
 use crate::{Config, Engine, catalog};
 
 type Callback = extern "C" fn(ctx: *mut c_void, json: *const c_char);
@@ -165,6 +166,90 @@ pub unsafe extern "C" fn samo_is_faithful(said: *const c_char, polished: *const 
     match unsafe { (string(said), string(polished)) } {
         (Some(said), Some(polished)) => crate::text::faithful(&said, &polished),
         _ => false,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn samo_usage_url() -> *mut c_char {
+    crate::usage::url().map_or(std::ptr::null_mut(), give)
+}
+
+/// # Safety
+/// `file` is a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_open(file: *const c_char, alone: bool) -> *const Usage {
+    unsafe { string(file) }.map_or(std::ptr::null(), |f| Box::into_raw(Box::new(Usage::open(f.into(), alone))))
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_close(u: *const Usage) {
+    if let Some(u) = unsafe { u.as_ref() } {
+        u.close();
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_allow(u: *const Usage, yes: bool) {
+    if let Some(u) = unsafe { u.as_ref() } {
+        u.allow(yes);
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_count(u: *const Usage, what: *const c_char) {
+    if let (Some(u), Some(what)) = (unsafe { u.as_ref() }, unsafe { string(what) }) {
+        u.count(&what);
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_step(u: *const Usage, what: *const c_char) {
+    if let (Some(u), Some(what)) = (unsafe { u.as_ref() }, unsafe { string(what) }) {
+        u.step(&what);
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_doing(u: *const Usage, what: u8) {
+    if let Some(u) = unsafe { u.as_ref() } {
+        u.doing(what);
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_froze(u: *const Usage) {
+    if let Some(u) = unsafe { u.as_ref() } {
+        u.froze();
+    }
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_next(u: *const Usage, system: *const c_char, region: *const c_char) -> *mut c_char {
+    let args = unsafe { (u.as_ref(), string(system), string(region)) };
+    let (Some(u), Some(system), Some(region)) = args else { return std::ptr::null_mut() };
+    u.next(&system, &region).map_or(std::ptr::null_mut(), give)
+}
+
+/// # Safety
+/// `u` is NULL or comes from `samo_usage_open`, strings are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn samo_usage_sent(u: *const Usage, done: bool) {
+    if let Some(u) = unsafe { u.as_ref() } {
+        u.sent(done);
     }
 }
 

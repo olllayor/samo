@@ -55,6 +55,7 @@ final class DictationController: ObservableObject {
     private let sounds = Sounds()
     private let panel = PanelController()
     private let watcher = CorrectionWatcher()
+    let usage = Usage()
     private var engine: SpeechEngine!
     private var lastID: UInt64 = 0
     private var take: Take?
@@ -66,7 +67,11 @@ final class DictationController: ObservableObject {
     /// The user took the offer, and the language is not ready yet.
     private var adding: String?
     private var phase = Phase.idle {
-        didSet { if phase != oldValue { onPhase(phase) } }
+        didSet {
+            guard phase != oldValue else { return }
+            usage.doing(phase == .idle ? 0 : phase == .recording ? 1 : 2)
+            onPhase(phase)
+        }
     }
     private var permissionTimer: Timer?
     private var changes: AnyCancellable?
@@ -97,10 +102,15 @@ final class DictationController: ObservableObject {
         return "Hold \(settings.value.key.name) and speak"
     }
 
-    func start() {
+    /// `alone`: no other copy of samo was running a moment ago.
+    func start(alone: Bool) {
+        usage.open(models.directory.deletingLastPathComponent().appendingPathComponent("usage.json"), alone: alone)
         panel.prepare()
         hotKey.onStart = { [weak self] edit in self?.begin(edit: edit) }
-        hotKey.onHandsFree = { [weak self] in self?.panel.showHandsFree() }
+        hotKey.onHandsFree = { [weak self] in
+            self?.usage.count("handsFree")
+            self?.panel.showHandsFree()
+        }
         hotKey.onFinish = { [weak self] in self?.end() }
         hotKey.onCancel = { [weak self] byUser in self?.cancel(byUser: byUser) }
         // not while the event tap waits for an answer
@@ -118,7 +128,10 @@ final class DictationController: ObservableObject {
         watcher.onCorrections = { [weak self] in self?.learn($0, language: $1) }
         refreshPermissions()
         // macOS does not say when the user changes these in System Settings
-        permissionTimer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refreshPermissions() }
+        permissionTimer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.refreshPermissions()
+            self?.reportUse()
+        }
         permissionTimer?.tolerance = 0.5
         apply(settings.value)
         configure()
@@ -129,6 +142,8 @@ final class DictationController: ObservableObject {
                 self?.apply(new)
                 if Self.engineSettings(old) != Self.engineSettings(new) { self?.configure() }
             }
+        models.onFailure = { [weak self] in self?.usage.count("downloadFailures") }
+        usage.watchForFreezes()
     }
 
     private func apply(_ s: Settings) {
@@ -136,6 +151,7 @@ final class DictationController: ObservableObject {
         panel.model.spot = s.spot
         panel.model.keySymbol = s.key.symbol
         history.keep(days: s.historyDays)
+        usage.allow(s.countUse == true)
     }
 
     /// Only what the engine uses, so that switching sounds off does not load the models again.
@@ -176,6 +192,13 @@ final class DictationController: ObservableObject {
         if microphone != microphoneAllowed { microphoneAllowed = microphone }
         if accessibility != accessibilityAllowed { accessibilityAllowed = accessibility }
         if accessibility && !hotKey.isRunning { hotKey.start() }
+    }
+
+    private func reportUse() {
+        if microphoneAllowed { usage.step("microphone") }
+        if accessibilityAllowed { usage.step("accessibility") }
+        if engineReady { usage.step("language") }
+        if settings.value.countUse == true { usage.send() } // a no reaches `usage` a moment later
     }
 
     // MARK: Dictation
@@ -227,7 +250,10 @@ final class DictationController: ObservableObject {
                 onDone: { engine.finish() },
                 onFailure: { [weak self] error in
                     engine.cancel()
-                    DispatchQueue.main.async { self?.fail(id, error.localizedDescription) }
+                    DispatchQueue.main.async {
+                        self?.usage.count("microphoneFailures")
+                        self?.fail(id, error.localizedDescription)
+                    }
                 }))
     }
 
@@ -256,6 +282,7 @@ final class DictationController: ObservableObject {
         let engine = engine!
         phase = .idle
         let spoke = ProcessInfo.processInfo.systemUptime - cancelled.started > 1
+        if byUser { usage.count("cancelled") }
         guard byUser, spoke, !cancelled.edit else {
             take = nil
             recorder.cancel { engine.cancel() }
@@ -315,6 +342,7 @@ final class DictationController: ObservableObject {
             if heard[code, default: 0] >= 2, !settings.value.offeredLanguages.contains(code) { offer = code }
             offerLanguage()
         case .error(let id, let message):
+            usage.count("recognitionFailures")
             if id == 0 {
                 engineReady = false
                 adding = nil
@@ -332,6 +360,7 @@ final class DictationController: ObservableObject {
     private func deliver() {
         guard let done = take, let result = done.result, let context = done.context else { return }
         guard !result.text.isEmpty else {
+            usage.count("nothingHeard")
             fail(done.id, "No speech heard")
             return
         }
@@ -343,10 +372,12 @@ final class DictationController: ObservableObject {
             var dot = "" // the one left out before
             if done.edit {
                 guard !field.selection.isEmpty else {
+                    usage.count("voiceEditFailures")
                     fail(done.id, "Select some text first, then say how to change it")
                     return
                 }
                 guard let edited = await Polisher.edit(field.selection, instruction: result.text) else {
+                    usage.count("voiceEditFailures")
                     fail(done.id, "The text could not be changed")
                     return
                 }
@@ -365,10 +396,13 @@ final class DictationController: ObservableObject {
             phase = .idle
             let inserted = put(dot + text, app: done.app, open: open)
             if inserted, !done.edit, settings.value.learnCorrections { watcher.watch(text, language: result.language) }
-            let now = ProcessInfo.processInfo.systemUptime
+            let wait = ProcessInfo.processInfo.systemUptime - (done.released ?? ProcessInfo.processInfo.systemUptime)
             history.add(.init(
                 text: text.trimmingCharacters(in: .whitespacesAndNewlines), language: result.language,
-                seconds: result.seconds, wait: now - (done.released ?? now), app: done.app))
+                seconds: result.seconds, wait: wait, app: done.app))
+            usage.count("dictations")
+            if done.edit { usage.count("voiceEdits") }
+            if wait > 1 { usage.count("slowResults") }
         }
     }
 
@@ -396,6 +430,7 @@ final class DictationController: ObservableObject {
             offerLanguage()
             return true
         case .copied(let reason):
+            usage.count("copiedInstead")
             panel.show(message: reason)
             return false
         }
@@ -452,6 +487,7 @@ final class DictationController: ObservableObject {
         Task { @MainActor in
             let field = continued(await Task.detached(priority: .userInitiated) { FieldContext.read() }.value, app: app)
             guard phase == .idle else { return } // a dictation began meanwhile
+            usage.count("pastedAgain")
             let dot = follows(app)?.open == true ? "." : ""
             put(dot + field.fit(last.text, language: last.language), app: app)
         }

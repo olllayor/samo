@@ -37,6 +37,8 @@ pub struct Settings {
     pub replacements: Vec<Replacement>,
     /// 0: only until samo quits.
     pub history_days: u32,
+    /// Count this user, see core/src/usage.rs. None: they have not answered yet.
+    pub count_use: Option<bool>,
 }
 
 impl Default for Settings {
@@ -54,6 +56,7 @@ impl Default for Settings {
             vocabulary: vec![],
             replacements: vec![],
             history_days: 30,
+            count_use: None,
         }
     }
 }
@@ -164,7 +167,7 @@ impl History {
             self.items.retain(|d| d.time >= oldest);
         }
         let done = if self.days == 0 || self.items.is_empty() {
-            fs::remove_file(&self.file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+            remove(&self.file)
         } else {
             write(&self.file, &self.items)
         };
@@ -188,6 +191,14 @@ pub fn models_dir() -> PathBuf {
 
 fn settings_file() -> PathBuf {
     glib::user_config_dir().join("samo/settings.json")
+}
+
+pub fn usage_file() -> PathBuf {
+    data_dir().join("usage.json")
+}
+
+fn remove(file: &Path) -> io::Result<()> {
+    fs::remove_file(file).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
 }
 
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {

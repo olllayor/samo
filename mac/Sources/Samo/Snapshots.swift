@@ -10,7 +10,7 @@ enum Snapshots {
             let look = dark ? "dark" : "light"
             for page in MainView.Page.allCases {
                 // tall enough for all the settings
-                let height: CGFloat = page == .settings ? 1180 : 620
+                let height: CGFloat = page == .settings ? 1320 : 720
                 save(main(page), height: height, dark: dark, to: folder, "\(page.rawValue.lowercased())-\(look)")
             }
             save(setup(ready: false), dark: dark, to: folder, "setup-\(look)")
@@ -99,7 +99,7 @@ enum Snapshots {
         ]
     }
 
-    private static func save(_ view: AnyView, height: CGFloat = 620, dark: Bool, to folder: URL, _ name: String) {
+    private static func save(_ view: AnyView, height: CGFloat = 720, dark: Bool, to folder: URL, _ name: String) {
         let window = Window()
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         AppDelegate.fill(window, with: view.environment(\.controlActiveState, .key), height: height)

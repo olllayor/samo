@@ -68,6 +68,8 @@ struct Settings: Codable, Equatable {
     /// Days to keep the text of dictations. 0: not at all.
     var historyDays = 30
     var setupDone = false
+    /// Count this user, see `Usage`. Nil: they have not answered yet.
+    var countUse: Bool?
 
     init() {}
 
@@ -101,6 +103,7 @@ struct Settings: Codable, Equatable {
         replacements = read(.replacements, d.replacements)
         historyDays = read(.historyDays, d.historyDays)
         setupDone = read(.setupDone, d.setupDone)
+        countUse = read(.countUse, d.countUse)
     }
 
     var spot: PanelSpot {

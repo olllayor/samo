@@ -10,7 +10,7 @@ struct Pack: Decodable, Identifiable {
     var languages: [Language]
 }
 
-/// The language models: what exists, and downloading what is missing. This is the only code that uses the network.
+/// The language models: what exists, and downloading what is missing. Only this and Usage.swift use the network.
 final class ModelStore: ObservableObject {
     private struct Catalog: Decodable { var shared, packs: [Pack] }
 
@@ -21,6 +21,7 @@ final class ModelStore: ObservableObject {
     /// 0...1 while downloading.
     @Published private(set) var progress: Double?
     @Published private(set) var problem: String?
+    var onFailure: () -> Void = {}
 
     private var task: Task<Void, Never>?
 
@@ -67,6 +68,7 @@ final class ModelStore: ObservableObject {
             } catch {
                 if Task.isCancelled { return } // a newer download owns the state now
                 progress = nil
+                onFailure()
                 problem = "The language model could not be downloaded. \(error.localizedDescription)"
             }
         }

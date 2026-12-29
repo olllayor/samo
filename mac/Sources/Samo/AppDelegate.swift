@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        quitOtherCopies()
+        let alone = quitOtherCopies()
         NSApp.mainMenu = Self.mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()
@@ -16,16 +16,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         statusItem.menu = menu
         showIcon(.idle)
         controller.onPhase = { [weak self] in self?.showIcon($0) }
-        controller.start()
+        controller.start(alone: alone)
         if !settings.value.setupDone { openWindow() }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.usage.close()
+    }
+
     /// After an update or a move to Applications the old copy may still run. Both would react to the key.
-    private func quitOtherCopies() {
-        guard let id = Bundle.main.bundleIdentifier else { return }
-        for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current {
-            other.terminate()
-        }
+    /// Returns whether there was none.
+    private func quitOtherCopies() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return true }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0 != .current }
+        others.forEach { $0.terminate() }
+        return others.isEmpty
     }
 
     private func showIcon(_ phase: DictationController.Phase) {
@@ -106,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// Snapshots use it too, so that they show the real window.
-    static func fill(_ w: NSWindow, with view: some View, height: CGFloat = 620) {
+    static func fill(_ w: NSWindow, with view: some View, height: CGFloat = 720) {
         w.title = "samo" // before the content, which replaces it with the name of the page
         w.contentViewController = NSHostingController(rootView: view)
         w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
