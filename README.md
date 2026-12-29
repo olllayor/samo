@@ -18,7 +18,7 @@ Free voice dictation for macOS and Linux that runs on your own computer.</p>
 
 Speech recognition is done by [tinyasr](https://github.com/dkaraush/tinyasr). samo adds what makes it a dictation app: the key, the microphone, clean text, and putting that text into the app you are using.
 
-samo is young (version 0.1.0). The Linux version has so far only been tested in virtual machines, so [reports](https://github.com/olllayor/samo/issues) from real computers are very welcome.
+samo is young (version 0.2.0). The Linux version has so far only been tested in virtual machines, so [reports](https://github.com/olllayor/samo/issues) from real computers are very welcome.
 
 ## Install
 
