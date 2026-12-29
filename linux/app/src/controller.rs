@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use samo_core::usage::Usage;
 use samo_core::{Engine, Event};
 
 use crate::bar::{Bar, Click, Mode};
@@ -11,10 +12,9 @@ use crate::clipboard::Pasteboard;
 use crate::keys::{Action, KeyEvent, Keys, Logic};
 use crate::models::{self, Downloads};
 use crate::recorder::{self, Recording};
-use crate::store::{Dictation, History, Settings, now};
-use crate::usage::Usage;
+use crate::store::{self, Dictation, History, Settings, now};
 use crate::window::{State, Ui};
-use crate::{Msg, Outbox};
+use crate::{Msg, Outbox, usage};
 
 /// After this long without the rest of the sound, what there is has to do.
 const MICROPHONE_LATE: Duration = Duration::from_millis(600);
@@ -59,7 +59,7 @@ pub struct Controller {
     bar: Bar,
     board: Pasteboard,
     downloads: Downloads,
-    usage: Usage,
+    pub usage: Arc<Usage>,
     keys: Option<Keys>,
     logic: Logic,
     phase: Phase,
@@ -88,7 +88,7 @@ impl Controller {
             bar: Bar::start(out.clone(), settings.bar_on_top),
             board: Pasteboard::start(out.clone()),
             downloads: Downloads::new(out.clone()),
-            usage: Usage::load(out.clone()),
+            usage: Arc::new(Usage::open(store::usage_file(), true)),
             keys: None,
             logic: Logic::default(),
             phase: Phase::Idle,
@@ -110,7 +110,29 @@ impl Controller {
         c.usage.allow(c.settings.count_use == Some(true));
         c.ui.show_history(&c.history.items);
         c.refresh();
+        c.report_use();
+        usage::watch_for_freezes(c.usage.clone());
         c
+    }
+
+    fn set_phase(&mut self, phase: Phase) {
+        self.phase = phase;
+        self.usage.doing(match phase {
+            Phase::Idle => 0,
+            Phase::Recording => 1,
+            Phase::Finishing => 2,
+        });
+    }
+
+    fn report_use(&self) {
+        if self.state.keys_ready {
+            self.usage.step("key");
+        }
+        if self.state.engine_ready {
+            self.usage.step("language");
+        }
+        usage::send(&self.usage);
+        self.out.send_later(Duration::from_secs(5), Msg::ReportUse);
     }
 
     fn refresh(&self) {
@@ -140,7 +162,10 @@ impl Controller {
                     }
                 }
             }
-            Msg::MicrophoneFailed(id, e) => self.fail(id, &format!("The microphone did not start: {e}")),
+            Msg::MicrophoneFailed(id, e) => {
+                self.usage.count("microphoneFailures");
+                self.fail(id, &format!("The microphone did not start: {e}"));
+            }
             Msg::Level(id, level) => {
                 if self.is_recording(id) {
                     self.bar.level(level);
@@ -157,7 +182,7 @@ impl Controller {
             },
             Msg::ClipboardSet(Err(e)) => {
                 if let Some(d) = self.pasting.take() {
-                    self.phase = Phase::Idle;
+                    self.set_phase(Phase::Idle);
                     self.board.give_back(); // it may have taken half of it
                     self.remember(d);
                     self.bar.message(&format!("The text is in samo's window. The clipboard did not take it: {e}"), None, 5.0);
@@ -173,6 +198,7 @@ impl Controller {
                 match result {
                     Ok(()) => self.engine.configure(self.settings.engine_config()),
                     Err(e) => {
+                        self.usage.count("downloadFailures");
                         self.adding = None;
                         self.state.model_problem = Some(format!("The language model could not be downloaded. {e}"));
                     }
@@ -180,7 +206,7 @@ impl Controller {
                 self.refresh();
             }
             Msg::Bar(click) => self.clicked(click),
-            Msg::UsageSent { id, day } => self.usage.sent(&id, day),
+            Msg::ReportUse => self.report_use(),
             Msg::Edit(edit) => {
                 let mut new = self.settings.clone();
                 edit(&mut new);
@@ -287,7 +313,10 @@ impl Controller {
     fn act(&mut self, action: Option<Action>) {
         match action {
             Some(Action::Start) => self.begin(),
-            Some(Action::HandsFree) => self.bar.mode(Mode::HandsFree),
+            Some(Action::HandsFree) => {
+                self.usage.count("handsFree");
+                self.bar.mode(Mode::HandsFree);
+            }
             Some(Action::Finish) => self.end(),
             Some(Action::Cancel) => self.cancel(false),
             None => {}
@@ -348,7 +377,7 @@ impl Controller {
             cancelled: false,
             result: None,
         });
-        self.phase = Phase::Recording;
+        self.set_phase(Phase::Recording);
         self.bar.begin();
     }
 
@@ -356,18 +385,25 @@ impl Controller {
         let (Phase::Recording, Some(take)) = (self.phase, &mut self.take) else { return };
         take.released = Some(Instant::now());
         take.recording.finish();
-        self.phase = Phase::Finishing;
+        let id = take.id;
+        self.set_phase(Phase::Finishing);
         self.bar.mode(Mode::Finishing);
         self.board.remember();
-        self.out.send_later(MICROPHONE_LATE, Msg::MicrophoneLate(take.id));
+        self.out.send_later(MICROPHONE_LATE, Msg::MicrophoneLate(id));
         if self.settings.sounds {
             recorder::play_stop();
         }
     }
 
     fn cancel(&mut self, by_user: bool) {
-        let (Phase::Recording, Some(take)) = (self.phase, &mut self.take) else { return };
-        self.phase = Phase::Idle;
+        if self.phase != Phase::Recording {
+            return;
+        }
+        self.set_phase(Phase::Idle);
+        if by_user {
+            self.usage.count("cancelled");
+        }
+        let Some(take) = &mut self.take else { return };
         if !by_user || take.started.elapsed() < Duration::from_secs(1) {
             take.recording.cancel();
             self.take = None;
@@ -386,7 +422,7 @@ impl Controller {
         take.cancelled = false;
         take.released = Some(Instant::now());
         self.landing = None; // the click may have moved the cursor
-        self.phase = Phase::Finishing;
+        self.set_phase(Phase::Finishing);
         self.bar.mode(Mode::Finishing);
         self.board.remember();
         self.deliver();
@@ -398,7 +434,7 @@ impl Controller {
             return;
         }
         self.logic.reset();
-        self.phase = Phase::Idle;
+        self.set_phase(Phase::Idle);
         self.bar.message(message, None, 2.5);
     }
 
@@ -449,12 +485,14 @@ impl Controller {
                 }
             }
             Event::Error { id: 0, message } => {
+                self.usage.count("recognitionFailures");
                 self.state.engine_ready = false;
                 self.state.model_problem = Some(message);
                 self.adding = None;
                 self.refresh();
             }
             Event::Error { id, message } => {
+                self.usage.count("recognitionFailures");
                 if let Some(take) = self.take.as_ref().filter(|t| t.id == id) {
                     take.recording.cancel();
                 }
@@ -470,7 +508,8 @@ impl Controller {
         let Some(take) = self.take.take_if(|t| t.result.is_some()) else { return };
         let Some(heard) = take.result else { return };
         if heard.text.is_empty() {
-            self.phase = Phase::Idle;
+            self.set_phase(Phase::Idle);
+            self.usage.count("nothingHeard");
             self.bar.message("No speech heard", None, 2.5);
             return;
         }
@@ -484,13 +523,14 @@ impl Controller {
     /// The end of a dictation: the text is in the app, or only in the clipboard.
     fn pasted(&mut self, done: bool) {
         let Some(d) = self.pasting.take() else { return };
-        self.phase = Phase::Idle;
+        self.set_phase(Phase::Idle);
         if done {
             self.landing = Some(d.text.clone());
             self.board.give_back();
             self.bar.hide();
             self.offer_language();
         } else {
+            self.usage.count("copiedInstead");
             self.bar.message("Copied. Paste it with Ctrl+V.", None, 4.0);
         }
         self.remember(d);
@@ -498,8 +538,12 @@ impl Controller {
 
     fn remember(&mut self, mut d: Dictation) {
         d.text = d.text.trim().to_string();
+        let slow = d.wait > 1.0;
         self.history.add(d);
-        self.usage.used();
+        self.usage.count("dictations");
+        if slow {
+            self.usage.count("slowResults");
+        }
         self.ui.show_history(&self.history.items);
     }
 

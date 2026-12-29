@@ -113,13 +113,13 @@ struct SettingsView: View {
 
             if Usage.url != nil {
                 Section {
-                    Toggle("Count me as a user", isOn: Binding(
+                    Toggle("Help make samo better", isOn: Binding(
                         get: { settings.value.countUse == true }, set: { settings.value.countUse = $0 }
                     ))
                 } header: {
                     Text("Usage")
                 } footer: {
-                    Footnote("Once a day at most, samo sends that it was used, with a random number, its version and the version of macOS. Never what you say or write.")
+                    Footnote("Shares how much samo is used, how far the setup got, and when it fails or freezes, with a random number, the region of this Mac, and the versions of samo and macOS. Never what you say or write, or in which apps.")
                 }
             }
         }

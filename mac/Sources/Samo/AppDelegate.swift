@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        quitOtherCopies()
+        let alone = quitOtherCopies()
         NSApp.mainMenu = Self.mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()
@@ -16,16 +16,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         statusItem.menu = menu
         showIcon(.idle)
         controller.onPhase = { [weak self] in self?.showIcon($0) }
-        controller.start()
+        controller.start(alone: alone)
         if !settings.value.setupDone { openWindow() }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.usage.close()
+    }
+
     /// After an update or a move to Applications the old copy may still run. Both would react to the key.
-    private func quitOtherCopies() {
-        guard let id = Bundle.main.bundleIdentifier else { return }
-        for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current {
-            other.terminate()
-        }
+    /// Returns whether there was none.
+    private func quitOtherCopies() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return true }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0 != .current }
+        others.forEach { $0.terminate() }
+        return others.isEmpty
     }
 
     private func showIcon(_ phase: DictationController.Phase) {

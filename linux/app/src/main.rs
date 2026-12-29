@@ -23,6 +23,8 @@ use store::{Dictation, Settings};
 
 pub const APP_ID: &str = "io.github.olllayor.samo";
 
+const SIGTERM: i32 = 15;
+
 pub enum Msg {
     Key(keys::KeyEvent),
     TapExpired,
@@ -38,7 +40,8 @@ pub enum Msg {
     Download(f64),
     Downloaded(Result<(), String>),
     Bar(bar::Click),
-    UsageSent { id: String, day: Option<String> },
+    /// Every few seconds: is there something to tell?
+    ReportUse,
     // from the window
     Edit(Box<dyn FnOnce(&mut Settings) + Send>),
     Copy(String),
@@ -83,7 +86,15 @@ fn main() -> glib::ExitCode {
         let quit = gio::ActionEntry::builder("quit").activate(|app: &libadwaita::Application, _, _| app.quit()).build();
         app.add_action_entries([quit]);
         app.set_accels_for_action("app.quit", &["<Control>q"]);
+        // the system ends samo this way when the user logs out
+        let quitting = app.clone();
+        glib_unix::unix_signal_add_local(SIGTERM, move || {
+            quitting.quit();
+            glib::ControlFlow::Continue
+        });
         let mut controller = controller::Controller::new(settings, ui, out);
+        let usage = controller.usage.clone();
+        app.connect_shutdown(move |_| usage.close());
         let hold = app.hold(); // closing the window does not end samo
         glib::spawn_future_local(async move {
             let _hold = hold;

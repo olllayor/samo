@@ -3,7 +3,7 @@
 //! - [`engine`] owns a worker thread that loads models and runs dictations.
 //! - [`text`] turns recognized words into the text that gets typed.
 //! - [`catalog`] lists the downloadable language packs and installs them.
-//! - [`usage`] is what the apps may send to count users, if the user agreed.
+//! - [`usage`] counts use and trouble, and writes what the apps may send if the user agreed.
 //! - [`ffi`] is the C API the Mac app uses (`mac/Sources/CSamo/include/samo.h`).
 
 pub mod catalog;

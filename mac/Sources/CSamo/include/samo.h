@@ -51,10 +51,21 @@ char *samo_corrections(const char *old, const char *now, const char *dictated);
 /* Whether a language model's polished version still says what was said. */
 bool samo_is_faithful(const char *said, const char *polished);
 
-/* Where to send the daily usage message, NULL if this copy of samo can't count. */
+/* Counting use, if the user agreed. See core/src/usage.rs, which has the names to count. From any thread; u may be NULL. */
+typedef struct samo_usage samo_usage;
+/* Where to send it, NULL if this copy of samo can't count. */
 char *samo_usage_url(void);
-/* The message as JSON. See core/src/usage.rs. */
-char *samo_usage_message(const char *id, bool first, const char *now, const char *system);
+/* alone: no other copy of samo was running a moment ago. */
+const samo_usage *samo_usage_open(const char *file, bool alone);
+void samo_usage_close(const samo_usage *u);
+void samo_usage_allow(const samo_usage *u, bool yes);
+void samo_usage_count(const samo_usage *u, const char *what);
+void samo_usage_step(const samo_usage *u, const char *what);
+void samo_usage_doing(const samo_usage *u, uint8_t what);
+void samo_usage_froze(const samo_usage *u);
+/* The next message as JSON, or NULL. After sending it, say with samo_usage_sent whether it got through. */
+char *samo_usage_next(const samo_usage *u, const char *system, const char *region);
+void samo_usage_sent(const samo_usage *u, bool done);
 
 void samo_string_free(char *s);
 

@@ -31,7 +31,7 @@ The core runs on a thread of its own. The app sends it commands (`configure`, `s
 
 The Linux app uses the core as a Rust library. The Mac app uses it through C functions, with settings and events as JSON. Those are described in [`samo.h`](../mac/Sources/CSamo/include/samo.h).
 
-If a model is missing, the core does not download it. It says which one (`Missing`), the app downloads the file, and the core checks it and unpacks it. So the core never uses the network. It is the same with counting users: the core writes the message, and the app sends it if the user agreed.
+If a model is missing, the core does not download it. It says which one (`Missing`), the app downloads the file, and the core checks it and unpacks it. So the core never uses the network. It is the same with usage statistics: the core counts and writes the messages, and the app sends them if the user agreed.
 
 ## Where things are
 
@@ -54,7 +54,7 @@ If a model is missing, the core does not download it. It says which one (`Missin
 | --- | --- |
 | `engine.rs` | The thread, the two recognizers, choosing the language. Start here |
 | `text.rs` | All rules about text: fillers, commands, replacements, fitting, corrections |
-| `usage.rs` | The message that counts a user |
+| `usage.rs` | Counting use and trouble, and the messages about it |
 | `catalog.rs` | Every model with its languages, address and checksum |
 | `ffi.rs` | The C functions for the Mac app |
 
@@ -70,7 +70,7 @@ Both apps have the same parts. `DictationController` and `controller.rs` tie the
 | The bar (called panel in the Mac code) | `Panel.swift` | `bar.rs` |
 | Pasting | `Field.swift` | `clipboard.rs`, and the helper |
 | Downloads | `ModelStore.swift` | `models.rs` |
-| Counting users | `Usage.swift` | `usage.rs` |
+| Sending the counts, noticing freezes | `Usage.swift` | `usage.rs` |
 | Settings and past dictations | `Settings.swift`, `History.swift` | `store.rs` |
 | The window | `MainView.swift`, `SettingsView.swift` | `window.rs` |
 | Connection to the core | `SpeechEngine.swift` | direct |

@@ -17,6 +17,8 @@ use crate::{Msg, Outbox};
 /// More would make the window slow to open. They are all still in the file.
 const SHOWN: usize = 200;
 
+const HELPING: &str = "Shares how much samo is used, how far the setup got, and when it fails or freezes. Never what you say or write. <a href=\"https://github.com/olllayor/samo/blob/main/docs/privacy.md#helping-to-make-samo-better\">What is sent</a>";
+
 /// What the window has to say about samo's parts.
 #[derive(Default)]
 pub struct State {
@@ -110,11 +112,13 @@ impl Ui {
         status_group.add(&status);
         status_group.add(&offer);
         let ask_to_count = adw::ActionRow::builder()
-            .title("May samo count you as a user?")
-            .subtitle("It would tell us once a day that it was used, never what you say or write.")
+            .title("Help make samo better?")
+            .subtitle(HELPING)
+            .subtitle_lines(0)
+            .title_lines(0)
             .build();
         let no = gtk::Button::builder().label("No").valign(gtk::Align::Center).build();
-        let yes = gtk::Button::builder().label("Yes").valign(gtk::Align::Center).build();
+        let yes = gtk::Button::builder().label("Share").valign(gtk::Align::Center).build();
         ask_to_count.add_suffix(&no);
         ask_to_count.add_suffix(&yes);
         edit_on_click(&no, &out, |s| s.count_use = Some(false));
@@ -288,10 +292,10 @@ impl Ui {
         page.add(&past);
         let usage = adw::PreferencesGroup::builder()
             .title("Usage")
-            .description("Once a day at most, samo sends that it was used, with a random number, its version and the version of your system. Never what you say or write.")
+            .description(HELPING)
             .visible(samo_core::usage::url().is_some())
             .build();
-        let count = switch("Count me as a user", "", settings.count_use == Some(true), &out, |s, on| s.count_use = Some(on));
+        let count = switch("Help make samo better", "", settings.count_use == Some(true), &out, |s, on| s.count_use = Some(on));
         usage.add(&count);
         page.add(&usage);
         pages.add_titled_with_icon(&page, Some("settings"), "Settings", "emblem-system-symbolic");
