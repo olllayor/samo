@@ -113,13 +113,13 @@ struct SettingsView: View {
 
             if Usage.url != nil {
                 Section {
-                    Toggle("Help make samo better", isOn: Binding(
-                        get: { settings.value.countUse == true }, set: { settings.value.countUse = $0 }
+                    Toggle("Share how samo is used", isOn: Binding(
+                        get: { settings.value.shareUse == true }, set: { settings.value.shareUse = $0 }
                     ))
                 } header: {
                     Text("Usage")
                 } footer: {
-                    Footnote("Shares how much samo is used, how far the setup got, and when it fails or freezes, with a random number, the region of this Mac, and the versions of samo and macOS. Never what you say or write, or in which apps.")
+                    Footnote("How much, how far the setup got, and when it fails or freezes, with a random number, the region of this Mac, and the versions of samo and macOS. Never what you say or write, or in which apps.")
                 }
             }
         }

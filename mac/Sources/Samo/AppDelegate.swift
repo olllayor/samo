@@ -17,7 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         showIcon(.idle)
         controller.onPhase = { [weak self] in self?.showIcon($0) }
         controller.start(alone: alone)
-        if !settings.value.setupDone { openWindow() }
+        // the second: after an update from a version that shared nothing, the user has to hear about it
+        if !settings.value.setupDone || (settings.value.shareUse == nil && Usage.url != nil) { openWindow() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

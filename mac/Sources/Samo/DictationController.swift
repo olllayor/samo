@@ -151,7 +151,7 @@ final class DictationController: ObservableObject {
         panel.model.spot = s.spot
         panel.model.keySymbol = s.key.symbol
         history.keep(days: s.historyDays)
-        usage.allow(s.countUse == true)
+        usage.allow(s.shareUse == true)
     }
 
     /// Only what the engine uses, so that switching sounds off does not load the models again.
@@ -198,7 +198,7 @@ final class DictationController: ObservableObject {
         if microphoneAllowed { usage.step("microphone") }
         if accessibilityAllowed { usage.step("accessibility") }
         if engineReady { usage.step("language") }
-        if settings.value.countUse == true { usage.send() } // a no reaches `usage` a moment later
+        if settings.value.shareUse == true { usage.send() } // a no reaches `usage` a moment later
     }
 
     // MARK: Dictation

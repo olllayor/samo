@@ -79,25 +79,26 @@ private struct Card: ViewModifier {
     }
 }
 
-/// Until the user answers. Also part of the setup, because we want to know where people give up.
-private struct AskToCount: View {
+/// Until the user closes it. samo shares nothing before this was on the screen.
+private struct SharingNotice: View {
     @ObservedObject var settings: SettingsStore
 
     var body: some View {
-        if settings.value.countUse == nil, Usage.url != nil {
+        if Usage.url != nil, !settings.value.knowsSharing, settings.value.shareUse != false {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Help make samo better?").font(.headline)
-                    Text("Shares how much samo is used, how far the setup got, and when it fails or freezes. Never what you say or write.")
+                    Text("samo shares how it is used").font(.headline)
+                    Text("This shows us where people get stuck, and when samo fails or freezes. It never has what you say or write.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Link("What is sent", destination: URL(string: "https://github.com/olllayor/samo/blob/main/docs/privacy.md#helping-to-make-samo-better")!)
+                    Link("What is shared", destination: URL(string: "https://github.com/olllayor/samo/blob/main/docs/privacy.md#usage-statistics")!)
                         .font(.callout)
                 }
                 Spacer()
-                Button("No thanks") { settings.value.countUse = false }
-                Button("Share") { settings.value.countUse = true }
+                Button("Turn off") { settings.value.shareUse = false }
+                Button("OK") { settings.value.knowsSharing = true }
             }
+            .onAppear { if settings.value.shareUse == nil { settings.value.shareUse = true } }
         }
     }
 }
@@ -126,7 +127,7 @@ struct SetupView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                AskToCount(settings: settings)
+                SharingNotice(settings: settings)
                 VStack(spacing: 0) {
                     step("Microphone", "To hear you while you hold the key", done: controller.microphoneAllowed) {
                         Button("Allow…", action: controller.askForMicrophone)
@@ -268,7 +269,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if controller.isSetUp, models.progress == nil, models.problem == nil { howTo } else { trouble }
                     if let code = settings.value.languageOffer { offer(code) }
-                    AskToCount(settings: settings)
+                    SharingNotice(settings: settings)
                     if !history.items.isEmpty { numbers }
                 }
                 .padding(.vertical, 8)

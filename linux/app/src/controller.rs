@@ -107,7 +107,7 @@ impl Controller {
         };
         c.engine.configure(c.settings.engine_config());
         c.start_keys();
-        c.usage.allow(c.settings.count_use == Some(true));
+        c.usage.allow(c.settings.share_use == Some(true));
         c.ui.show_history(&c.history.items);
         c.refresh();
         c.report_use();
@@ -254,7 +254,7 @@ impl Controller {
             self.history.keep(self.settings.history_days);
             self.ui.show_history(&self.history.items);
         }
-        self.usage.allow(self.settings.count_use == Some(true));
+        self.usage.allow(self.settings.share_use == Some(true));
         self.bar.place(self.settings.bar_on_top);
         if !old.same_for_engine(&self.settings) {
             self.engine.configure(self.settings.engine_config());

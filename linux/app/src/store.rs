@@ -37,8 +37,11 @@ pub struct Settings {
     pub replacements: Vec<Replacement>,
     /// 0: only until samo quits.
     pub history_days: u32,
-    /// Count this user, see core/src/usage.rs. None: they have not answered yet.
-    pub count_use: Option<bool>,
+    /// Share how samo is used, see core/src/usage.rs. None: the user was not told about it yet, so nothing is shared.
+    #[serde(alias = "count_use")]
+    pub share_use: Option<bool>,
+    /// The user has seen the notice about it and closed it.
+    pub knows_sharing: bool,
 }
 
 impl Default for Settings {
@@ -56,7 +59,8 @@ impl Default for Settings {
             vocabulary: vec![],
             replacements: vec![],
             history_days: 30,
-            count_use: None,
+            share_use: None,
+            knows_sharing: false,
         }
     }
 }
@@ -285,7 +289,8 @@ mod tests {
 
     #[test]
     fn settings_from_another_version_still_load() {
-        let s: Settings = serde_json::from_str(r#"{"languages":["ru"],"key":"menu","new":1}"#).unwrap();
+        let s: Settings = serde_json::from_str(r#"{"languages":["ru"],"key":"menu","new":1,"count_use":false}"#).unwrap();
         assert!(s.languages == ["ru"] && s.key == Key::Menu && s.preview && s.history_days == 30);
+        assert_eq!(s.share_use, Some(false));
     }
 }

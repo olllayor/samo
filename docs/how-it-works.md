@@ -31,7 +31,7 @@ The core runs on a thread of its own. The app sends it commands (`configure`, `s
 
 The Linux app uses the core as a Rust library. The Mac app uses it through C functions, with settings and events as JSON. Those are described in [`samo.h`](../mac/Sources/CSamo/include/samo.h).
 
-If a model is missing, the core does not download it. It says which one (`Missing`), the app downloads the file, and the core checks it and unpacks it. So the core never uses the network. It is the same with usage statistics: the core counts and writes the messages, and the app sends them if the user agreed.
+If a model is missing, the core does not download it. It says which one (`Missing`), the app downloads the file, and the core checks it and unpacks it. So the core never uses the network. It is the same with usage statistics: the core counts and writes the messages, and the app sends them unless the user turned that off.
 
 ## Where things are
 

@@ -1,4 +1,4 @@
-//! What samo tells TelemetryDeck, and only if the user agreed. This is all of it.
+//! What samo tells TelemetryDeck, unless the user turns it off. This is all of it.
 //!
 //! samo counts on this computer and sends the totals of a day once that day is over. Three things are told at once,
 //! each of them only the first time: that there is a new user, that samo was used today, and the steps of the setup.
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// From https://dashboard.telemetrydeck.com. They only say where the counts belong, so they need not be secret.
-/// While one is empty, samo neither asks nor sends.
+/// While one is empty, samo neither counts nor sends.
 const APP_ID: &str = "F2FAAD37-9676-4142-93E7-C62214FEE639";
 const NAMESPACE: &str = "com.samo";
 
@@ -32,6 +32,8 @@ const COUNTS: [&str; 16] = [
 /// What a new user gets done, once each. The Mac has no "key", Linux no "microphone" and "accessibility".
 const STEPS: [&str; 5] = ["microphone", "accessibility", "key", "language", "dictation"];
 
+/// Between the notice about sharing and the first message, so that there is time to turn it off.
+const GRACE: Duration = Duration::from_secs(60);
 /// After a message that did not get through.
 const PAUSE: Duration = Duration::from_secs(10 * 60);
 /// Without the internet for longer than this, the oldest days are dropped.
@@ -42,7 +44,7 @@ pub fn url() -> Option<String> {
     (!APP_ID.is_empty() && !NAMESPACE.is_empty()).then(|| format!("https://nom.telemetrydeck.com/v3/{NAMESPACE}/"))
 }
 
-/// The file. It exists while the user agrees.
+/// The file. It exists while sharing is on.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Record {
@@ -94,7 +96,9 @@ impl Usage {
     pub fn open(file: PathBuf, alone: bool) -> Usage {
         let record = read(&file);
         let was_open = record.as_ref().is_some_and(|r| r.open != 0);
-        let inner = Inner { record, sending: None, wait_until: None, doing: "freezesIdle" };
+        // nothing sent yet: samo may have been closed within the first minute
+        let wait_until = record.as_ref().filter(|r| !r.installed).map(|_| Instant::now() + GRACE);
+        let inner = Inner { record, sending: None, wait_until, doing: "freezesIdle" };
         let usage = Usage { file, inner: Mutex::new(inner) };
         if was_open && alone {
             usage.count("unexpectedQuits");
@@ -111,11 +115,13 @@ impl Usage {
         }
     }
 
-    /// The user's answer. Without a yes, everything is forgotten.
+    /// Whether samo may share. The apps say yes when they have shown the notice about it, and no when the user turns it
+    /// off. Then everything is forgotten.
     pub fn allow(&self, yes: bool) {
         let mut inner = self.lock();
         if yes && inner.record.is_none() && url().is_some() {
             let id = random_id();
+            inner.wait_until = Some(Instant::now() + GRACE);
             inner.record = id.map(|id| Record { id, open: std::process::id(), ..Record::default() });
             self.save(&inner);
         } else if !yes && inner.record.take().is_some() {
@@ -244,7 +250,7 @@ impl Usage {
             inner.wait_until = Some(Instant::now() + PAUSE);
             return;
         }
-        // another id: the user said no and yes again in the meantime
+        // another id: sharing was turned off and on again in the meantime
         let Some(r) = inner.record.as_mut().filter(|r| r.id == s.id) else { return };
         r.installed = true;
         if let Some(day) = s.used {
@@ -342,6 +348,12 @@ mod tests {
         file
     }
 
+    /// Allowed, and the first minute is over.
+    fn start(u: &Usage) {
+        u.allow(true);
+        u.lock().wait_until = None;
+    }
+
     fn next(u: &Usage, now: &str) -> Vec<Value> {
         u.next_at("Ubuntu 24.04", "UZ", now).map_or(vec![], |m| serde_json::from_str(&m).unwrap())
     }
@@ -351,13 +363,13 @@ mod tests {
     }
 
     #[test]
-    fn nothing_without_a_yes() {
+    fn nothing_while_it_is_off() {
         let f = file("no");
         let u = Usage::open(f.clone(), true);
         u.count("dictations");
         u.froze();
         assert!(next(&u, TUESDAY).is_empty() && !f.exists());
-        u.allow(true);
+        start(&u);
         u.count("dictations");
         assert!(f.exists() && !next(&u, TUESDAY).is_empty());
         u.allow(false);
@@ -366,10 +378,23 @@ mod tests {
     }
 
     #[test]
+    fn leaves_time_to_turn_it_off() {
+        let f = file("grace");
+        let u = Usage::open(f.clone(), true);
+        u.allow(true);
+        assert!(next(&u, MONDAY).is_empty());
+        u.lock().wait_until = Some(Instant::now());
+        assert!(!next(&u, MONDAY).is_empty());
+        let again = Usage::open(f.clone(), false);
+        assert!(next(&again, MONDAY).is_empty());
+        fs::remove_file(f).unwrap();
+    }
+
+    #[test]
     fn tells_each_thing_once() {
         let f = file("once");
         let u = Usage::open(f.clone(), true);
-        u.allow(true);
+        start(&u);
         u.step("microphone");
         assert_eq!(kinds(&next(&u, MONDAY)), ["TelemetryDeck.Acquisition.newInstallDetected", "Setup.microphoneDone"]);
         assert!(next(&u, MONDAY).is_empty()); // one at a time
@@ -403,7 +428,7 @@ mod tests {
     fn tries_again_after_a_failure() {
         let f = file("again");
         let u = Usage::open(f.clone(), true);
-        u.allow(true);
+        start(&u);
         assert_eq!(next(&u, MONDAY).len(), 1);
         u.sent(false);
         assert!(next(&u, MONDAY).is_empty()); // not at once
@@ -416,7 +441,7 @@ mod tests {
     fn days_without_internet_are_told_later() {
         let f = file("offline");
         let u = Usage::open(f.clone(), true);
-        u.allow(true);
+        start(&u);
         next(&u, MONDAY);
         u.sent(true);
         u.count_at("dictations", MONDAY);
@@ -433,7 +458,7 @@ mod tests {
     fn an_old_copy_does_not_close_a_new_one() {
         let f = file("takeover");
         let old = Usage::open(f.clone(), true);
-        old.allow(true);
+        start(&old);
         let mut new = read(&f).unwrap();
         new.open += 1; // another process
         write(&f, &new).unwrap();
@@ -446,7 +471,7 @@ mod tests {
     fn notices_freezes_and_bad_ends() {
         let f = file("bad");
         let u = Usage::open(f.clone(), true);
-        u.allow(true);
+        start(&u);
         u.doing(1);
         u.froze();
         drop(u); // without close
@@ -462,7 +487,7 @@ mod tests {
     fn the_privacy_page_is_complete() {
         let f = file("page");
         let u = Usage::open(f.clone(), true);
-        u.allow(true);
+        start(&u);
         COUNTS.iter().for_each(|c| u.count_at(c, MONDAY));
         let page = include_str!("../../docs/privacy.md");
         for event in next(&u, TUESDAY) {

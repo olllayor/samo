@@ -51,7 +51,7 @@ char *samo_corrections(const char *old, const char *now, const char *dictated);
 /* Whether a language model's polished version still says what was said. */
 bool samo_is_faithful(const char *said, const char *polished);
 
-/* Counting use, if the user agreed. See core/src/usage.rs, which has the names to count. From any thread; u may be NULL. */
+/* Counting use, unless the user turns it off. See core/src/usage.rs, which has the names to count. From any thread; u may be NULL. */
 typedef struct samo_usage samo_usage;
 /* Where to send it, NULL if this copy of samo can't count. */
 char *samo_usage_url(void);
