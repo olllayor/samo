@@ -3,7 +3,9 @@ name = "samo-cli"
 description = "Transcribe a WAV file with samo's speech core"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "samo"

@@ -1,110 +1,97 @@
-# samo
+<p align="center">
+  <img src="mac/icon/samo.iconset/icon_128x128@2x.png" width="112" alt="">
+</p>
 
-Voice dictation for the Mac and for Linux that runs on your computer. Hold a key, speak, let go, and the text appears where your cursor is. Audio stays on the machine and is never written to disk. The text of past dictations is kept for 30 days in a file only you can read, which Settings can change or switch off.
+<h1 align="center">samo</h1>
 
-Speech recognition is [tinyasr](https://github.com/dkaraush/tinyasr): about 32 MB per language pack, 75 languages.
+<p align="center">Hold a key, speak, let go. The text appears where your cursor is.<br>
+Free voice dictation for macOS and Linux that runs on your own computer.</p>
 
-## Use it on Linux
+<p align="center">
+  <img src="docs/screens/panel-text.png" width="520" alt="The bar samo shows while you speak: the words heard so far, with a sound meter below">
+</p>
 
-It is made for Ubuntu 24.04 and later with GNOME. Build the package and install it:
+- **Your voice stays with you.** Speech is recognized on your computer. samo has no account and no server, and it never saves the audio.
+- **It works offline.** The first start downloads the models for your language, about 40 MB. After that samo needs no internet.
+- **It is quick.** samo recognizes your speech while you talk, so a long dictation finishes about as fast as a short one.
+- **It speaks more than 70 languages.** Switch on the ones you use, and samo hears which one you are speaking. [See the list](docs/using-samo.md#all-languages).
+
+Speech recognition is done by [tinyasr](https://github.com/dkaraush/tinyasr). samo adds what makes it a dictation app: the key, the microphone, clean text, and putting that text into the app you are using.
+
+samo is young (version 0.1.0). The Linux version has so far only been tested in virtual machines, so [reports](https://github.com/olllayor/samo/issues) from real computers are very welcome.
+
+## Install
+
+There are no ready-made downloads yet, so you build samo yourself. It takes a few commands and some minutes. You need Rust 1.92 or later, which you get from [rustup.rs](https://rustup.rs).
+
+Get the code first:
 
 ```bash
-sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev   # and Rust 1.88 or later
+git clone https://github.com/olllayor/samo.git
+cd samo
+```
+
+### On a Mac
+
+You need macOS 14 or later. samo is made on an Apple silicon Mac and has not been tried on an Intel one.
+
+```bash
+xcode-select --install          # Apple's build tools, if you don't have them
+scripts/build-app.sh --run      # builds dist/samo.app and opens it
+```
+
+Then move `dist/samo.app` to your Applications folder. The first time, samo shows one page that asks for two permissions, downloads the language and lets you try a dictation.
+
+### On Linux
+
+samo is made for Ubuntu 24.04 or later with GNOME, its standard desktop.
+
+```bash
+sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev
 scripts/build-deb.sh
 sudo apt install ./dist/samo_*.deb
 ```
 
-Open samo once, let it download the language model, then hold Right Ctrl and speak. It works in Wayland and X11 apps. samo has no icon in the top bar: open it again to see its window, and quit it from the menu there.
+Open samo from your apps once, and let it download the language.
 
-Hands-free, cancelling with an Undo, your own words, several languages and the history work as on the Mac. Not there yet: reading names from the screen, learning from corrections, editing by voice, pasting the last dictation again, choosing a microphone in samo (it takes the one from the system settings) and dragging the bar. Escape and the key itself also reach the app in front. The clipboard comes back after a dictation when it holds text, formatted text, a picture or files, but not other formats such as spreadsheet cells, which come back as text or not at all.
+## Use it
 
-**What it may see.** Wayland lets no app see keys pressed in another one, so samo has to read them from the kernel. Only a small helper has the right to do that, `samo-keys`. It tells the app when samo's key, Escape, a mouse button or some other key was pressed, never which other key. The app itself, and your other apps, get no access to the keyboard.
+Click into any text field, then:
 
-## Use it on the Mac
+| | Mac | Linux |
+| --- | --- | --- |
+| Dictate | Hold Right Option (⌥), speak, let go | Hold Right Ctrl, speak, let go |
+| Dictate without holding | Tap the key twice, tap once to finish | The same |
+| Cancel | Escape. Undo is there for four seconds | The same |
+| Paste the last dictation again | ⌃⌘V | Not yet |
+| Change selected text by voice | Hold Shift and the key, say what to change | Not yet |
 
-```bash
-scripts/build-app.sh --run
-```
+In English you can also say "new line", "new paragraph", or "scratch that" to take back the last sentence.
 
-This needs macOS 14 or later, Rust 1.88 or later (`rustup`) and Xcode's Swift tools. On first start, one page takes you through the permissions, the language and a first dictation. The model is downloaded once. After that samo works offline.
+You can pick another key, add languages, and teach samo names in its window. [The guide](docs/using-samo.md) explains all of it, including what to do when something doesn't work.
 
-| Do this | To |
+<p align="center">
+  <img src="docs/screens/home-light.png" width="640" alt="samo's window on the Mac, with how to dictate and the latest dictations">
+</p>
+
+## Learn more
+
+| Page | What it tells you |
 | --- | --- |
-| Hold Right Option (⌥), speak, let go | Write what you say |
-| Tap it twice | Keep listening hands-free, one more tap ends it |
-| Correct a name samo got wrong | samo learns it, with an Undo for four seconds |
-| Drag the bar | Move it to any edge of the screen, where it stays |
-| Escape | Cancel, with an Undo for four seconds |
-| ⌃⌘V | Paste the last dictation again |
-| Select text, hold Shift and the key, say how to change it | Edit by voice (needs Apple Intelligence) |
-| Say "new line", "new paragraph", "scratch that" | Break the line, take back the last sentence (English) |
+| [Using samo](docs/using-samo.md) | Every feature and setting, all languages, fixing problems, removing samo |
+| [Privacy](docs/privacy.md) | What samo hears, reads, stores and downloads, and the permissions it needs |
+| [How samo works](docs/how-it-works.md) | The path from your voice to the text, and where to find each part in the code |
+| [Contributing](CONTRIBUTING.md) | Building, testing and changing samo |
+| [samo and Wispr Flow](docs/compared-with-wispr-flow.md) | Where each one is ahead, with sources |
 
-### Names
+## Help out
 
-While you begin to speak, samo reads the text in the window in front and listens for the names in it. So a reply to Nilufar spells Nilufar right. The text is used for that one dictation, stays on the Mac and is not saved.
-
-When you correct a word in a dictation, samo compares it with what it had written. It learns the new word if it sounds similar and is not in the dictionaries of macOS, so names are learned and "their" for "there" is not. Learned names are on the Words page, where you can remove them. For two minutes or until your next dictation, samo looks at that one text field to notice this.
-
-Both need an app that tells macOS what is in its window. Most Mac apps do. Some built on web technology do not, and there samo simply writes what it hears. In Settings you can switch off each of them.
-
-In chat apps (Messages, Slack, Telegram, WhatsApp, Discord, Signal, Teams, Messenger) samo leaves out the last full stop.
-
-### Languages
-
-With several languages switched on, samo hears which one you speak, once for each dictation. When two dictations were clearly in a language that is switched off, samo offers to add it: once in the panel, and on the home page until you answer. This works before that language is downloaded, because the small model that tells languages apart comes with samo and knows nearly all of them. It needs about four seconds of speech to be sure. While a new language downloads, you can go on dictating in the others.
-
-## Make an installer for the Mac
-
-```bash
-scripts/make-dmg.sh
-```
-
-This writes `dist/samo-<version>.dmg` for Apple silicon Macs. Without a certificate it is only for your own Mac: macOS blocks it when somebody downloads it, until they allow it in System Settings, Privacy & Security. For an installer that opens everywhere, you need the Apple Developer Program, a "Developer ID Application" certificate and a stored login for Apple's notary service:
-
-```bash
-xcrun notarytool store-credentials samo     # once
-SAMO_SIGN_IDENTITY="Developer ID Application: ..." SAMO_NOTARY_PROFILE=samo scripts/make-dmg.sh
-```
-
-The icon is drawn by `mac/icon/draw.mjs`. After changing it, run `node mac/icon/render.cjs`.
-
-## How it fits together
-
-```
-key held ─► microphone ─► speech core (Rust, own thread) ─► cleanup ─► paste into the active app
- Swift        Swift        live pass ─► preview panel       Rust        Swift
-                           full pass ─► final text
-```
-
-Two recognizers hear the same audio. The live one is quick and feeds the preview. The full one decodes every finished sentence with its whole context while you are still talking, and its text is what gets pasted. When you let go, only the last sentence is left to do, so a five-minute dictation ends as fast as a short one.
-
-| Where | What |
-| --- | --- |
-| `core/` | Speech core: engine thread, language choice, text cleanup, model catalog, C API |
-| `cli/` | `samo transcribe file.wav`, the same core on a file |
-| `linux/app/` | The Linux app: window, bar, microphone, pasting |
-| `linux/keys/` | The helper that watches the key and presses paste |
-| `mac/` | The menu bar app: key, microphone, panel, pasting, history, settings |
-| `vendor/tinyasr/` | The recognizer, with one method added ([details](vendor/tinyasr/VENDORED.md)) |
-
-## Work on it
-
-The core and the command line tool build and test on macOS and Linux:
-
-```bash
-scripts/fetch-models.sh en ru uz-Latn   # models for the tests, into models/
-cargo test --release
-cargo run --release -p samo-cli -- transcribe testdata/jfk.wav --lang en
-```
-
-`cargo test -p samo-linux` runs the tests of the Linux app, which need the libraries above.
-
-`scripts/build-app.sh --test` also runs the Swift tests, which need the full Xcode.
-
-`mac/.build/release/Samo --snapshots FOLDER` draws every screen into PNG files, with made-up content, to look at the design without clicking through it. The current ones are in `docs/screens/`. `--polish TEXT` tries the grammar repair on a text.
+You don't have to write code. It helps a lot to know how samo does in your language, on your Linux computer, or in an app where the text does not arrive. [Open an issue](https://github.com/olllayor/samo/issues/new/choose) and tell us. If you do want to write code, start with [Contributing](CONTRIBUTING.md).
 
 ## License
 
-GPL-3.0-or-later, because tinyasr and its models are. If you give samo to someone, they are entitled to its source.
+samo is free software under the [GNU General Public License](LICENSE), version 3 or later. You may use, change and share it. If you give samo or a changed version to others, you have to offer them its source code under the same license. tinyasr and its language models have this license too, so it covers every app built with them.
 
-`testdata/jfk.wav` is from John F. Kennedy's 1961 inaugural address, in the public domain. `testdata/names.wav` is a synthetic voice (`flite -voice rms`).
+Thanks to [tinyasr](https://github.com/dkaraush/tinyasr) for the speech recognition, to [YODAS](https://huggingface.co/datasets/espnet/yodas3), the speech most of its models learned from, to [kotib.ai](https://kotib.ai/) for its part in the Uzbek model, and to [Silero VAD](https://github.com/snakers4/silero-vad), which tells speech from silence.
+
+The test recording `testdata/jfk.wav` is from John F. Kennedy's 1961 inaugural address and in the public domain. `testdata/names.wav` is a computer voice, made with `flite -voice rms`.

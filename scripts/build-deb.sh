@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds dist/samo_VERSION_ARCH.deb for this kind of computer.   usage: scripts/build-deb.sh
 #
-# Needs Rust 1.88 or later and:
+# Needs Rust 1.92 or later and:
 #   sudo apt install build-essential dpkg-dev libgtk-4-dev libadwaita-1-dev libpulse-dev
 # The package works on this Ubuntu release and later ones, so build it on the oldest you want to support (24.04).
 set -euo pipefail
